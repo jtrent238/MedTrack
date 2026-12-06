@@ -1,185 +1,31 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const config = window.MEDTRACK_CONFIG || {};
-const configured = config.supabaseUrl?.startsWith("https://") &&
-  config.supabasePublishableKey && !config.supabasePublishableKey.includes("PASTE_YOUR");
-const $ = (id) => document.getElementById(id);
-const setupWarning = $("setup-warning"), authPanel = $("auth-panel"), appPanel = $("app-panel"), accountArea = $("account-area");
-let supabase = null, mode = "login", currentUser = null;
-let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-let calendarLogs = [], calendarMeds = [], selectedDate = null;
-
-function message(id, text, error = false) {
-  const el = $(id); el.textContent = text; el.classList.toggle("error", error);
-}
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-}
-function dateKey(date) {
-  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
-}
-function localDateKey() { return dateKey(new Date()); }
-function setMode(next) {
-  mode = next;
-  $("show-login").classList.toggle("active", mode === "login");
-  $("show-signup").classList.toggle("active", mode === "signup");
-  $("auth-title").textContent = mode === "login" ? "Welcome back" : "Create your account";
-  $("auth-description").textContent = mode === "login" ? "Sign in to view your private medication list." : "Create an account to keep your list private to you.";
-  $("auth-submit").textContent = mode === "login" ? "Sign in" : "Create account";
-  $("auth-password").autocomplete = mode === "login" ? "current-password" : "new-password";
-  message("auth-message", "");
-}
-$("show-login").addEventListener("click", () => setMode("login"));
-$("show-signup").addEventListener("click", () => setMode("signup"));
-
-async function showSession(user) {
-  currentUser = user || null;
-  const signedIn = Boolean(user);
-  authPanel.classList.toggle("hidden", signedIn); appPanel.classList.toggle("hidden", !signedIn); accountArea.classList.toggle("hidden", !signedIn);
-  if (signedIn) {
-    $("user-email").textContent = user.email || "Signed in";
-    await loadMedications(); await loadCalendar();
-  } else {
-    $("user-email").textContent = ""; $("med-list").innerHTML = ""; $("calendar-grid").innerHTML = "";
-    $("edit-panel").classList.add("hidden");
-  }
-}
-
-if (!configured) {
-  setupWarning.classList.remove("hidden"); $("auth-submit").disabled = true;
-  message("auth-message", "Add your Supabase URL and publishable key in config.js to enable accounts.", true);
-} else {
-  supabase = createClient(config.supabaseUrl, config.supabasePublishableKey);
-  const { data: { session } } = await supabase.auth.getSession();
-  await showSession(session?.user || null);
-  supabase.auth.onAuthStateChange((_event, sessionNow) => queueMicrotask(() => showSession(sessionNow?.user || null)));
-}
-
-$("auth-form").addEventListener("submit", async (event) => {
-  event.preventDefault(); if (!supabase) return;
-  const email = $("auth-email").value.trim(), password = $("auth-password").value, submit = $("auth-submit");
-  submit.disabled = true; message("auth-message", mode === "login" ? "Signing in…" : "Creating account…");
-  try {
-    const result = mode === "login" ? await supabase.auth.signInWithPassword({ email, password }) : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
-    if (result.error) throw result.error;
-    if (mode === "signup" && !result.data.session) message("auth-message", "Account created. Check your email for the confirmation link, then sign in.");
-    else { message("auth-message", "Signed in."); await showSession(result.data.user); }
-  } catch (err) { message("auth-message", err.message || "Unable to complete account action.", true); }
-  finally { submit.disabled = false; }
-});
-
-$("sign-out").addEventListener("click", async () => {
-  if (!supabase) return; const { error } = await supabase.auth.signOut();
-  if (error) message("med-message", error.message, true); else await showSession(null);
-});
-
-async function loadMedications() {
-  if (!currentUser) return;
-  $("med-list").innerHTML = '<p class="empty">Loading your medications…</p>';
-  const today = localDateKey();
-  const { data: meds, error } = await supabase.from("medications").select("id,name,dose,schedule,usual_time,created_at").eq("user_id", currentUser.id).order("created_at", { ascending: true });
-  if (error) { $("med-list").innerHTML = ""; message("med-message", error.message, true); return; }
-  const { data: logs, error: logError } = await supabase.from("medication_logs").select("medication_id,taken_on").eq("user_id", currentUser.id).eq("taken_on", today);
-  if (logError) { message("med-message", logError.message, true); return; }
-  const takenIds = new Set((logs || []).map(row => row.medication_id));
-  $("daily-summary").textContent = `${takenIds.size} of ${meds.length} marked taken today`;
-  if (!meds.length) { $("med-list").innerHTML = '<p class="empty">No medications yet. Add your first one above.</p>'; return; }
-  $("med-list").innerHTML = meds.map(m => {
-    const isTaken = takenIds.has(m.id), details = [m.dose, m.schedule, m.usual_time ? `Usual time: ${m.usual_time}` : ""].filter(Boolean).join(" · ");
-    return `<article class="med-row"><div><h3>${escapeHtml(m.name)}</h3><p class="med-details">${escapeHtml(details || "No additional details")}</p>${isTaken ? '<span class="taken">Marked taken today</span>' : '<span class="muted">Not marked taken today</span>'}</div><div class="med-actions"><button class="button secondary" data-action="edit" data-id="${m.id}">Edit</button><button class="button ${isTaken ? "secondary" : "primary"}" data-action="toggle" data-id="${m.id}">${isTaken ? "Undo" : "Mark taken"}</button><button class="button secondary" data-action="delete" data-id="${m.id}">Remove</button></div></article>`;
-  }).join("");
-}
-$("refresh").addEventListener("click", async () => { await loadMedications(); await loadCalendar(); });
-
-$("med-form").addEventListener("submit", async (event) => {
-  event.preventDefault(); if (!currentUser) return;
-  const payload = { user_id: currentUser.id, name: $("med-name").value.trim(), dose: $("med-dose").value.trim() || null, schedule: $("med-schedule").value.trim() || null, usual_time: $("med-time").value || null };
-  if (!payload.name) return; const submit = event.submitter; submit.disabled = true; message("med-message", "Saving…");
-  const { error } = await supabase.from("medications").insert(payload); submit.disabled = false;
-  if (error) { message("med-message", error.message, true); return; }
-  event.target.reset(); message("med-message", "Medication added."); await loadMedications();
-});
-
-function openEdit(med) {
-  $("edit-id").value = med.id; $("edit-name").value = med.name || ""; $("edit-dose").value = med.dose || "";
-  $("edit-schedule").value = med.schedule || ""; $("edit-time").value = med.usual_time || "";
-  $("edit-panel").classList.remove("hidden"); $("edit-name").focus();
-  $("edit-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
-}
-$("cancel-edit").addEventListener("click", () => { $("edit-panel").classList.add("hidden"); $("edit-form").reset(); });
-$("edit-form").addEventListener("submit", async (event) => {
-  event.preventDefault(); if (!currentUser) return;
-  const id = $("edit-id").value;
-  const updates = { name: $("edit-name").value.trim(), dose: $("edit-dose").value.trim() || null, schedule: $("edit-schedule").value.trim() || null, usual_time: $("edit-time").value || null };
-  if (!updates.name) return;
-  const submit = event.submitter; submit.disabled = true; message("edit-message", "Saving changes…");
-  const { error } = await supabase.from("medications").update(updates).eq("id", id).eq("user_id", currentUser.id);
-  submit.disabled = false;
-  if (error) { message("edit-message", error.message, true); return; }
-  message("edit-message", "Medication updated."); $("edit-panel").classList.add("hidden"); event.target.reset(); await loadMedications();
-});
-
-$("med-list").addEventListener("click", async (event) => {
-  const button = event.target.closest("button[data-action]"); if (!button || !currentUser) return;
-  const id = button.dataset.id; button.disabled = true; let error = null;
-  if (button.dataset.action === "edit") {
-    const { data, error: fetchError } = await supabase.from("medications").select("id,name,dose,schedule,usual_time").eq("id", id).eq("user_id", currentUser.id).single();
-    if (fetchError) message("med-message", fetchError.message, true); else openEdit(data);
-    button.disabled = false; return;
-  }
-  if (button.dataset.action === "toggle") {
-    const today = localDateKey();
-    const { data: existing, error: readError } = await supabase.from("medication_logs").select("id").eq("medication_id", id).eq("user_id", currentUser.id).eq("taken_on", today).maybeSingle();
-    error = readError;
-    if (!error && existing) ({ error } = await supabase.from("medication_logs").delete().eq("id", existing.id).eq("user_id", currentUser.id));
-    else if (!error) ({ error } = await supabase.from("medication_logs").insert({ medication_id: id, user_id: currentUser.id, taken_on: today }));
-  } else if (button.dataset.action === "delete") {
-    if (!confirm("Remove this medication and its check-off history?")) { button.disabled = false; return; }
-    ({ error } = await supabase.from("medications").delete().eq("id", id).eq("user_id", currentUser.id));
-  }
-  if (error) message("med-message", error.message, true); else message("med-message", "Updated.");
-  await loadMedications(); await loadCalendar();
-});
-
-async function loadCalendar() {
-  if (!currentUser) return;
-  const year = calendarMonth.getFullYear(), month = calendarMonth.getMonth();
-  const first = new Date(year, month, 1), last = new Date(year, month + 1, 0);
-  const start = dateKey(first), end = dateKey(last);
-  $("month-label").textContent = calendarMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  $("calendar-grid").innerHTML = '<p class="empty">Loading history…</p>';
-  const [{ data: logs, error: logError }, { data: meds, error: medError }] = await Promise.all([
-    supabase.from("medication_logs").select("id,medication_id,taken_on").eq("user_id", currentUser.id).gte("taken_on", start).lte("taken_on", end),
-    supabase.from("medications").select("id,name").eq("user_id", currentUser.id)
-  ]);
-  if (logError || medError) { $("calendar-grid").innerHTML = ""; message("med-message", (logError || medError).message, true); return; }
-  calendarLogs = logs || []; calendarMeds = meds || [];
-  const counts = new Map(); for (const log of calendarLogs) counts.set(log.taken_on, (counts.get(log.taken_on) || 0) + 1);
-  const offset = first.getDay(), totalCells = Math.ceil((offset + last.getDate()) / 7) * 7;
-  let html = "";
-  for (let cell = 0; cell < totalCells; cell++) {
-    const day = cell - offset + 1;
-    if (day < 1 || day > last.getDate()) { html += '<div class="calendar-day" aria-hidden="true"></div>'; continue; }
-    const date = dateKey(new Date(year, month, day)), count = counts.get(date) || 0;
-    const isSelected = selectedDate === date;
-    html += `<button type="button" class="calendar-day ${count ? "has-log" : ""} ${isSelected ? "selected" : ""}" data-date="${date}" aria-label="${date}: ${count} check-offs"><span>${day}</span>${count ? `<span class="day-count">${count} checked</span>` : ""}</button>`;
-  }
-  $("calendar-grid").innerHTML = html;
-  const total = calendarLogs.length;
-  $("history-summary").textContent = `${total} check-off${total === 1 ? "" : "s"} recorded this month`;
-  if (selectedDate && selectedDate >= start && selectedDate <= end) renderSelectedDay(selectedDate);
-  else { selectedDate = null; $("selected-day").textContent = "Select a highlighted date to see its check-offs."; }
-}
-function renderSelectedDay(date) {
-  const entries = calendarLogs.filter(log => log.taken_on === date);
-  const nameById = new Map(calendarMeds.map(m => [m.id, m.name]));
-  if (!entries.length) { $("selected-day").textContent = `${date}: No medications marked taken.`; return; }
-  $("selected-day").innerHTML = `<strong>${escapeHtml(date)}</strong><div>${entries.map(log => `<div class="history-entry">✓ ${escapeHtml(nameById.get(log.medication_id) || "Medication")}</div>`).join("")}</div>`;
-}
-$("calendar-grid").addEventListener("click", event => {
-  const dayButton = event.target.closest("button[data-date]"); if (!dayButton) return;
-  selectedDate = dayButton.dataset.date; renderSelectedDay(selectedDate);
-  document.querySelectorAll(".calendar-day.selected").forEach(el => el.classList.remove("selected")); dayButton.classList.add("selected");
-});
-$("prev-month").addEventListener("click", async () => { calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1); selectedDate = null; await loadCalendar(); });
-$("next-month").addEventListener("click", async () => { calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1); selectedDate = null; await loadCalendar(); });
+const cfg=window.MEDTRACK_CONFIG||{},configured=cfg.supabaseUrl?.startsWith("https://")&&cfg.supabasePublishableKey&&!cfg.supabasePublishableKey.includes("PASTE_YOUR");
+const $=id=>document.getElementById(id);let supabase=null,currentUser=null,medications=[],calendarMonth=new Date(),selectedDate=localDate();
+let monthLogs=[],logsByDate=new Map();
+function localDate(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function msg(id,text,error=false){const e=$(id);e.textContent=text;e.classList.toggle("error",error)}
+function dateLabel(s){return new Date(`${s}T12:00:00`).toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"})}
+function setMode(m){$("show-login").classList.toggle("active",m==="login");$("show-signup").classList.toggle("active",m==="signup");$("auth-title").textContent=m==="login"?"Welcome back":"Create your account";$("auth-description").textContent=m==="login"?"Sign in to view your private medication list.":"Create an account to keep your list private to you.";$("auth-submit").textContent=m==="login"?"Sign in":"Create account";$("auth-form").dataset.mode=m;msg("auth-message","")}
+$("show-login").onclick=()=>setMode("login");$("show-signup").onclick=()=>setMode("signup");
+async function showSession(user){currentUser=user||null;const ok=!!user;$("auth-panel").classList.toggle("hidden",ok);$("app-panel").classList.toggle("hidden",!ok);$("account-area").classList.toggle("hidden",!ok);if(ok){$("user-email").textContent=user.email||"Signed in";await loadAll()}else{$("user-email").textContent="";medications=[]}}
+if(!configured){$("setup-warning").classList.remove("hidden");$("auth-submit").disabled=true;msg("auth-message","Add your Supabase URL and publishable key in config.js.",true)}
+else{supabase=createClient(cfg.supabaseUrl,cfg.supabasePublishableKey);const {data:{session}}=await supabase.auth.getSession();await showSession(session?.user);supabase.auth.onAuthStateChange((_e,s)=>queueMicrotask(()=>showSession(s?.user||null)))}
+$("auth-form").addEventListener("submit",async e=>{e.preventDefault();if(!supabase)return;const email=$("auth-email").value.trim(),password=$("auth-password").value,mode=e.currentTarget.dataset.mode||"login";$("auth-submit").disabled=true;try{const r=mode==="login"?await supabase.auth.signInWithPassword({email,password}):await supabase.auth.signUp({email,password,options:{emailRedirectTo:location.origin}});if(r.error)throw r.error;if(mode==="signup"&&!r.data.session)msg("auth-message","Account created. Check your email, then sign in.");else await showSession(r.data.user)}catch(err){msg("auth-message",err.message,true)}finally{$("auth-submit").disabled=false}});
+$("sign-out").onclick=async()=>{const {error}=await supabase.auth.signOut();if(error)msg("med-message",error.message,true);else await showSession(null)};
+async function loadAll(){await loadMeds();await loadReminders();await loadHistoryAndStats();renderRefills()}
+async function loadMeds(){if(!currentUser)return;const {data,error}=await supabase.from("medications").select("id,name,dose,schedule,usual_time,quantity_remaining,refill_threshold,refill_by,created_at").eq("user_id",currentUser.id).order("created_at");if(error){msg("med-message",error.message,true);return}medications=data||[];const {data:logs,error:le}=await supabase.from("medication_logs").select("medication_id,taken_on").eq("user_id",currentUser.id).eq("taken_on",localDate());if(le){msg("med-message",le.message,true);return}const taken=new Set((logs||[]).map(x=>x.medication_id));$("daily-summary").textContent=`${taken.size} of ${medications.length} marked taken today`;$("reminder-medication").innerHTML='<option value="">Choose a medication</option>'+medications.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join("");$("stat-med-count").textContent=medications.length;$("med-list").innerHTML=medications.length?medications.map(m=>`<article class="med-row"><div><h3>${esc(m.name)}</h3><p class="med-details">${esc([m.dose,m.schedule,m.usual_time?`Usual time: ${String(m.usual_time).slice(0,5)}`:""].filter(Boolean).join(" · ")||"No additional details")}</p>${taken.has(m.id)?'<span class="taken">Marked taken today</span>':'<span class="muted">Not marked taken today</span>'}</div><div class="med-actions"><button class="button ${taken.has(m.id)?"secondary":"primary"}" data-action="toggle" data-id="${m.id}">${taken.has(m.id)?"Undo":"Mark taken"}</button><button class="button secondary" data-action="edit" data-id="${m.id}">Edit</button><button class="button secondary" data-action="delete" data-id="${m.id}">Remove</button></div></article>`).join(""):'<p class="empty">No medications yet.</p>'}
+function refillState(m){const today=localDate();if(m.quantity_remaining!==null&&m.refill_threshold!==null&&Number(m.quantity_remaining)<=Number(m.refill_threshold))return {label:"Low quantity",cls:"status-overdue"};if(m.refill_by&&m.refill_by<=today)return {label:"Refill date reached",cls:"status-overdue"};if(m.refill_by){const diff=Math.ceil((new Date(m.refill_by+"T00:00:00")-new Date(today+"T00:00:00"))/86400000);if(diff<=7)return {label:"Refill coming up",cls:"status-soon"}}return {label:"On your list",cls:"status-neutral"}}
+function renderRefills(){const items=medications.filter(m=>m.quantity_remaining!==null||m.refill_by);const review=items.filter(m=>["status-overdue","status-soon"].includes(refillState(m).cls)).length;$("stat-refills").textContent=review;if(!items.length){$("refill-list").innerHTML='<p class="empty">Add quantity or refill-date details when adding or editing a medication.</p>';return}$("refill-list").innerHTML=items.map(m=>{const st=refillState(m);const meta=[m.quantity_remaining!==null?`Remaining: ${esc(m.quantity_remaining)}`:"",m.refill_threshold!==null?`Alert threshold: ${esc(m.refill_threshold)}`:"",m.refill_by?`Refill by: ${esc(m.refill_by)}`:""].filter(Boolean).join(" · ");return `<article class="refill-row"><div><h3>${esc(m.name)}</h3><p class="refill-meta">${meta}</p></div><span class="status-pill ${st.cls}">${st.label}</span></article>`}).join("")}
+async function loadReminders(){if(!currentUser)return;const {data,error}=await supabase.from("medication_reminders").select("id,medication_id,reminder_time,timezone,enabled").eq("user_id",currentUser.id).order("reminder_time");if(error){$("reminder-list").innerHTML='<p class="empty">Reminder setup is not complete. Apply the Milestone 5 SQL migration.</p>';msg("reminder-message",error.message,true);return}const byId=new Map(medications.map(m=>[m.id,m]));$("reminder-list").innerHTML=data?.length?data.map(r=>`<article class="reminder-row"><div><h3>${esc(byId.get(r.medication_id)?.name||"Medication")}</h3><p class="med-details">${esc(String(r.reminder_time).slice(0,5))} · ${esc(r.timezone)} · ${r.enabled?"Enabled":"Paused"}</p></div><div class="med-actions"><button class="button secondary" data-rem-action="toggle" data-id="${r.id}" data-enabled="${r.enabled}">${r.enabled?"Pause":"Enable"}</button><button class="button secondary" data-rem-action="delete" data-id="${r.id}">Delete</button></div></article>`).join(""):'<p class="empty">No reminder schedules yet.</p>'}
+async function loadHistoryAndStats(){if(!currentUser)return;const start=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1),end=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,0);const from=localDate(start),to=localDate(end);const {data,error}=await supabase.from("medication_logs").select("medication_id,taken_on").eq("user_id",currentUser.id).gte("taken_on",from).lte("taken_on",to);if(error){msg("med-message",error.message,true);return}monthLogs=data||[];logsByDate=new Map();for(const log of monthLogs){if(!logsByDate.has(log.taken_on))logsByDate.set(log.taken_on,[]);logsByDate.get(log.taken_on).push(log)}renderCalendar();renderSelectedDay();const since=new Date();since.setDate(since.getDate()-29);const {data:recent,error:re}=await supabase.from("medication_logs").select("medication_id,taken_on").eq("user_id",currentUser.id).gte("taken_on",localDate(since)).lte("taken_on",localDate());if(re){msg("med-message",re.message,true);return}const rows=recent||[];$("stat-checkoffs").textContent=rows.length;$("stat-active-days").textContent=new Set(rows.map(x=>x.taken_on)).size}
+function renderCalendar(){const year=calendarMonth.getFullYear(),month=calendarMonth.getMonth();$("month-label").textContent=calendarMonth.toLocaleDateString(undefined,{month:"long",year:"numeric"});const first=new Date(year,month,1),days=new Date(year,month+1,0).getDate(),offset=first.getDay();let html=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=>`<div class="calendar-head">${d}</div>`).join("");for(let i=0;i<offset;i++)html+='<div></div>';for(let d=1;d<=days;d++){const date=localDate(new Date(year,month,d)),has=(logsByDate.get(date)||[]).length>0,sel=date===selectedDate,today=date===localDate();html+=`<button type="button" class="calendar-day ${sel?"selected":""} ${today?"today":""}" data-date="${date}" aria-label="${date}${has?", has check-offs":""}"><span class="day-num">${d}</span>${has?'<span class="dot"></span>':'<span style="height:6px"></span>'}</button>`}$("calendar").innerHTML=html}
+function renderSelectedDay(){const logs=logsByDate.get(selectedDate)||[];$("selected-date-label").textContent=dateLabel(selectedDate);if(!logs.length){$("selected-day-logs").textContent="No check-offs recorded for this date.";return}const byId=new Map(medications.map(m=>[m.id,m]));$("selected-day-logs").innerHTML=logs.map(l=>`<div class="history-entry">✓ ${esc(byId.get(l.medication_id)?.name||"Medication")}</div>`).join("")}
+$("calendar").addEventListener("click",e=>{const b=e.target.closest("button[data-date]");if(!b)return;selectedDate=b.dataset.date;renderCalendar();renderSelectedDay()});
+$("prev-month").onclick=async()=>{calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()-1,1);await loadHistoryAndStats()};
+$("next-month").onclick=async()=>{calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1);await loadHistoryAndStats()};
+$("refresh").onclick=loadAll;
+$("med-form").addEventListener("submit",async e=>{e.preventDefault();const p={user_id:currentUser.id,name:$("med-name").value.trim(),dose:$("med-dose").value.trim()||null,schedule:$("med-schedule").value.trim()||null,usual_time:$("med-time").value||null,quantity_remaining:$("med-quantity").value===""?null:Number($("med-quantity").value),refill_threshold:$("med-threshold").value===""?null:Number($("med-threshold").value),refill_by:$("med-refill-date").value||null};const {error}=await supabase.from("medications").insert(p);if(error)msg("med-message",error.message,true);else{e.target.reset();msg("med-message","Medication added.");await loadAll()}});
+$("med-list").addEventListener("click",async e=>{const b=e.target.closest("button[data-action]");if(!b)return;const id=b.dataset.id;let error=null;if(b.dataset.action==="toggle"){const {data:x,error:re}=await supabase.from("medication_logs").select("id").eq("medication_id",id).eq("user_id",currentUser.id).eq("taken_on",localDate()).maybeSingle();error=re;if(!error&&x)({error}=await supabase.from("medication_logs").delete().eq("id",x.id).eq("user_id",currentUser.id));else if(!error)({error}=await supabase.from("medication_logs").insert({medication_id:id,user_id:currentUser.id,taken_on:localDate()}))}else if(b.dataset.action==="delete"){if(!confirm("Remove this medication and its history and reminders?"))return;({error}=await supabase.from("medications").delete().eq("id",id).eq("user_id",currentUser.id))}else if(b.dataset.action==="edit"){const m=medications.find(x=>x.id===id);const name=prompt("Medication name:",m.name);if(name===null)return;const dose=prompt("Dose / strength:",m.dose||"");if(dose===null)return;const schedule=prompt("Schedule:",m.schedule||"");if(schedule===null)return;const usual_time=prompt("Usual time (HH:MM, or blank):",String(m.usual_time||"").slice(0,5));if(usual_time===null)return;const qty=prompt("Quantity remaining (blank if not tracking):",m.quantity_remaining??"");if(qty===null)return;const threshold=prompt("Refill threshold (blank if not tracking):",m.refill_threshold??"");if(threshold===null)return;const refill_by=prompt("Refill by date YYYY-MM-DD (blank if none):",m.refill_by||"");if(refill_by===null)return;const num=v=>v.trim()===""?null:Number(v);({error}=await supabase.from("medications").update({name:name.trim(),dose:dose.trim()||null,schedule:schedule.trim()||null,usual_time:usual_time||null,quantity_remaining:num(qty),refill_threshold:num(threshold),refill_by:refill_by||null}).eq("id",id).eq("user_id",currentUser.id))}if(error)msg("med-message",error.message,true);else{msg("med-message","Updated.");await loadAll()}});
+$("reminder-form").addEventListener("submit",async e=>{e.preventDefault();const medication_id=$("reminder-medication").value,reminder_time=$("reminder-time").value,timezone=$("reminder-timezone").value;if(!medication_id){msg("reminder-message","Choose a medication.",true);return}const {error}=await supabase.from("medication_reminders").insert({user_id:currentUser.id,medication_id,reminder_time,timezone});if(error)msg("reminder-message",error.message,true);else{msg("reminder-message","Reminder schedule added.");e.target.reset();await loadReminders()}});
+$("reminder-list").addEventListener("click",async e=>{const b=e.target.closest("button[data-rem-action]");if(!b)return;let error=null;if(b.dataset.remAction==="toggle")({error}=await supabase.from("medication_reminders").update({enabled:b.dataset.enabled!=="true"}).eq("id",b.dataset.id).eq("user_id",currentUser.id));else if(b.dataset.remAction==="delete")({error}=await supabase.from("medication_reminders").delete().eq("id",b.dataset.id).eq("user_id",currentUser.id));if(error)msg("reminder-message",error.message,true);else await loadReminders()});
