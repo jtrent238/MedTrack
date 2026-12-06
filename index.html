@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="MedTrack medication list and daily check-off.">
+<title>MedTrack — Medication Tracker</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="brand"><span class="brand-mark">✚</span><div><h1>MedTrack</h1><p>Your medication list, organized.</p></div></div>
+  <div id="account-area" class="hidden"><span id="user-email" class="muted"></span><button id="sign-out" class="button secondary">Sign out</button></div>
+</header>
+<main>
+  <section id="setup-warning" class="notice warning hidden">
+    <strong>Finish setup first.</strong> Open <code>config.js</code> and add your Supabase project URL and publishable key.
+  </section>
+
+  <section id="auth-panel" class="panel auth-panel">
+    <div class="tabs" role="tablist" aria-label="Account actions">
+      <button id="show-login" class="tab active" type="button">Sign in</button>
+      <button id="show-signup" class="tab" type="button">Create account</button>
+    </div>
+    <h2 id="auth-title">Welcome back</h2>
+    <p class="muted" id="auth-description">Sign in to view your private medication list.</p>
+    <form id="auth-form">
+      <label>Email address<input id="auth-email" type="email" autocomplete="email" required maxlength="254"></label>
+      <label>Password<input id="auth-password" type="password" autocomplete="current-password" minlength="8" required></label>
+      <button id="auth-submit" class="button primary" type="submit">Sign in</button>
+    </form>
+    <p id="auth-message" class="message" aria-live="polite"></p>
+  </section>
+
+  <section id="app-panel" class="hidden">
+    <section class="panel">
+      <div class="section-heading"><div><h2>Add a medication</h2><p class="muted">Enter the details exactly as shown on your prescription label.</p></div></div>
+      <form id="med-form" class="med-form">
+        <label>Medication name<input id="med-name" required maxlength="100" placeholder="Medication name"></label>
+        <label>Dose / strength<input id="med-dose" maxlength="100" placeholder="e.g. 1 tablet / 10 mg"></label>
+        <label>Schedule<input id="med-schedule" maxlength="120" placeholder="e.g. Morning, with food"></label>
+        <label>Usual time (optional)<input id="med-time" type="time"></label>
+        <button class="button primary form-action" type="submit">Add medication</button>
+      </form>
+      <p id="med-message" class="message" aria-live="polite"></p>
+    </section>
+    <section class="panel">
+      <div class="section-heading"><div><h2>Today's list</h2><p id="daily-summary" class="muted">Loading your medications…</p></div><button id="refresh" class="button secondary" type="button">Refresh</button></div>
+      <div id="med-list"><p class="empty">Loading…</p></div>
+    </section>
+    <section id="edit-panel" class="panel hidden">
+      <div class="section-heading"><div><h2>Edit medication</h2><p class="muted">Update the saved details for this medication.</p></div><button id="cancel-edit" class="button secondary" type="button">Cancel</button></div>
+      <form id="edit-form" class="med-form">
+        <input id="edit-id" type="hidden">
+        <label>Medication name<input id="edit-name" required maxlength="100"></label>
+        <label>Dose / strength<input id="edit-dose" maxlength="100"></label>
+        <label>Schedule<input id="edit-schedule" maxlength="120"></label>
+        <label>Usual time<input id="edit-time" type="time"></label>
+        <button class="button primary form-action" type="submit">Save changes</button>
+      </form>
+      <p id="edit-message" class="message" aria-live="polite"></p>
+    </section>
+    <section class="panel">
+      <div class="section-heading">
+        <div><h2>Medication history</h2><p id="history-summary" class="muted">Days with one or more check-offs are highlighted.</p></div>
+        <div class="calendar-controls"><button id="prev-month" class="button secondary" type="button" aria-label="Previous month">‹</button><strong id="month-label"></strong><button id="next-month" class="button secondary" type="button" aria-label="Next month">›</button></div>
+      </div>
+      <div class="calendar-weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+      <div id="calendar-grid" class="calendar-grid"><p class="empty">Sign in to load history.</p></div>
+      <div id="selected-day" class="selected-day muted" aria-live="polite">Select a highlighted date to see its check-offs.</div>
+    </section>
+  </section>
+
+  <aside class="notice safety">
+    <strong>Important:</strong> MedTrack is an organizational tool, not a medical device or source of treatment advice. It does not verify prescriptions, recommend doses, or provide reliable reminders. Follow your prescription label and care team's instructions. For this starter, use test data only until the app has undergone an appropriate privacy and security review.
+  </aside>
+</main>
+<footer>MedTrack starter · Account-based prototype</footer>
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
