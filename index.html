@@ -21,6 +21,25 @@
   </form><p id="auth-message" class="message" aria-live="polite"></p>
 </section>
 <section id="app-panel" class="hidden">
+  <section class="panel">
+    <div class="section-heading"><div><h2>Account settings</h2><p class="muted">Manage your profile preferences and sign-in security.</p></div></div>
+    <form id="profile-form" class="med-form">
+      <label>Display name<input id="profile-name" maxlength="80" autocomplete="name" placeholder="Your name"></label>
+      <label>Preferred time zone<select id="profile-timezone">
+        <option value="UTC">UTC</option><option value="America/New_York">Eastern</option>
+        <option value="America/Chicago">Central</option><option value="America/Denver">Mountain</option>
+        <option value="America/Los_Angeles">Pacific</option><option value="America/Anchorage">Alaska</option>
+        <option value="Pacific/Honolulu">Hawaii</option>
+      </select></label>
+      <button class="button primary form-action" type="submit">Save preferences</button>
+      <button id="password-reset" class="button secondary form-action" type="button">Send password reset email</button>
+      <label>New password (after opening the reset link)<input id="new-password" type="password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></label>
+      <button id="password-update" class="button secondary form-action" type="button">Update password</button>
+    </form>
+    <p id="profile-message" class="message" aria-live="polite"></p>
+    <p class="muted">Signed-in email: <span id="profile-email"></span>. To change your email address, use a verified Supabase Auth email-change flow; this prototype does not change account emails.</p>
+  </section>
+
   <section class="stats-grid">
     <article class="stat-card"><span class="stat-label">Medications</span><strong id="stat-med-count">0</strong><span class="stat-note">In your list</span></article>
     <article class="stat-card"><span class="stat-label">Check-offs · 30 days</span><strong id="stat-checkoffs">0</strong><span class="stat-note">Recorded as taken</span></article>
@@ -44,6 +63,25 @@
 
   <section class="panel">
     <div class="section-heading"><div><h2>Today's medications</h2><p id="daily-summary" class="muted">Loading…</p></div><button id="refresh" class="button secondary" type="button">Refresh</button></div>
+    <div class="med-list-tools">
+      <label class="search-label">Search medications<input id="med-search" type="search" placeholder="Search name, dose, or schedule"></label>
+      <label class="filter-label">Show<select id="med-filter"><option value="all">All medications</option><option value="pending">Not marked today</option><option value="done">Marked today</option></select></label>
+    </div>
+    <div id="med-editor" class="med-editor hidden">
+      <h3 id="med-editor-title">Edit medication</h3>
+      <form id="med-edit-form" class="med-form">
+        <label>Medication name<input id="edit-name" required maxlength="100"></label>
+        <label>Dose / strength<input id="edit-dose" maxlength="100"></label>
+        <label>Schedule<input id="edit-schedule" maxlength="120"></label>
+        <label>Usual time<input id="edit-time" type="time"></label>
+        <label>Quantity remaining<input id="edit-quantity" type="number" min="0" step="any"></label>
+        <label>Refill reminder threshold<input id="edit-threshold" type="number" min="0" step="any"></label>
+        <label>Refill by date<input id="edit-refill-date" type="date"></label>
+        <button class="button primary form-action" type="submit">Save changes</button>
+        <button id="cancel-med-edit" class="button secondary form-action" type="button">Cancel</button>
+      </form>
+      <p id="med-edit-message" class="message" aria-live="polite"></p>
+    </div>
     <div id="med-list"><p class="empty">Loading…</p></div>
   </section>
 
