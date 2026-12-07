@@ -168,3 +168,8 @@ button, a {
 }
 
 .deployment-note { color: #64748b; font-size: .85rem; text-align: center; }
+
+/* Milestone 12: data portability controls */
+.data-tools{margin-top:18px;padding-top:16px;border-top:1px solid #e6ebf2}
+.data-tools h3{margin-bottom:6px}
+.data-tools a{color:#245bd6}

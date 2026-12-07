@@ -119,3 +119,61 @@ $("med-edit-form").addEventListener("submit",async e=>{
  if(error){msg("med-edit-message",error.message,true);return}
  closeMedicationEditor();msg("med-message","Medication updated.");await loadAll();
 });
+
+
+/* Milestone 12: user-controlled JSON data export. */
+$("export-data").addEventListener("click", async () => {
+  if (!supabase || !currentUser) {
+    msg("export-message", "Sign in before exporting your data.", true);
+    return;
+  }
+  const button = $("export-data");
+  button.disabled = true;
+  msg("export-message", "Preparing your export…");
+  try {
+    // Explicit user_id filters provide defense in depth; database RLS remains essential.
+    const [meds, logs, reminders, profile] = await Promise.all([
+      supabase.from("medications")
+        .select("id,name,dose,schedule,usual_time,quantity_remaining,refill_threshold,refill_by,created_at")
+        .eq("user_id", currentUser.id),
+      supabase.from("medication_logs")
+        .select("id,medication_id,taken_on")
+        .eq("user_id", currentUser.id),
+      supabase.from("medication_reminders")
+        .select("id,medication_id,reminder_time,timezone,enabled")
+        .eq("user_id", currentUser.id),
+      supabase.from("profiles")
+        .select("id,display_name,timezone,updated_at")
+        .eq("id", currentUser.id)
+        .maybeSingle()
+    ]);
+    for (const result of [meds, logs, reminders, profile]) {
+      if (result.error) throw result.error;
+    }
+    const payload = {
+      product: "MedTrack",
+      exportVersion: 1,
+      exportedAt: new Date().toISOString(),
+      account: { email: currentUser.email || null, userId: currentUser.id },
+      profile: profile.data || null,
+      medications: meds.data || [],
+      medicationCheckoffs: logs.data || [],
+      reminderSchedules: reminders.data || [],
+      note: "Check-offs are user-reported records and do not verify that a dose was taken. This export is not medical advice."
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `medtrack-export-${localDate()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    msg("export-message", "Export prepared. Store the downloaded file somewhere private and secure.");
+  } catch (error) {
+    msg("export-message", `Export failed: ${error.message || "Unable to retrieve account data."}`, true);
+  } finally {
+    button.disabled = false;
+  }
+});
