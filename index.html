@@ -21,7 +21,17 @@
   </form><p id="auth-message" class="message" aria-live="polite"></p>
 </section>
 <section id="app-panel" class="hidden">
-  <section class="panel">
+  <nav class="quick-nav" aria-label="MedTrack sections">
+    <a href="#overview">Overview</a>
+    <a href="#add-medication">Add</a>
+    <a href="#today">Today</a>
+    <a href="#history">History</a>
+    <a href="#refills">Refills</a>
+    <a href="#reminders">Reminders</a>
+    <a href="#account-settings">Account</a>
+  </nav>
+
+  <section id="account-settings" class="panel">
     <div class="section-heading"><div><h2>Account settings</h2><p class="muted">Manage your profile preferences and sign-in security.</p></div></div>
     <form id="profile-form" class="med-form">
       <label>Display name<input id="profile-name" maxlength="80" autocomplete="name" placeholder="Your name"></label>
@@ -40,14 +50,14 @@
     <p class="muted">Signed-in email: <span id="profile-email"></span>. To change your email address, use a verified Supabase Auth email-change flow; this prototype does not change account emails.</p>
   </section>
 
-  <section class="stats-grid">
+  <section id="overview" class="stats-grid">
     <article class="stat-card"><span class="stat-label">Medications</span><strong id="stat-med-count">0</strong><span class="stat-note">In your list</span></article>
     <article class="stat-card"><span class="stat-label">Check-offs · 30 days</span><strong id="stat-checkoffs">0</strong><span class="stat-note">Recorded as taken</span></article>
     <article class="stat-card"><span class="stat-label">Days with check-offs</span><strong id="stat-active-days">0</strong><span class="stat-note">In the last 30 days</span></article>
     <article class="stat-card"><span class="stat-label">Refills to review</span><strong id="stat-refills">0</strong><span class="stat-note">Based on your entries</span></article>
   </section>
 
-  <section class="panel">
+  <section id="add-medication" class="panel">
     <div class="section-heading"><div><h2>Add a medication</h2><p class="muted">Use the details on your prescription label.</p></div></div>
     <form id="med-form" class="med-form">
       <label>Medication name<input id="med-name" required maxlength="100"></label>
@@ -61,7 +71,7 @@
     </form><p id="med-message" class="message" aria-live="polite"></p>
   </section>
 
-  <section class="panel">
+  <section id="today" class="panel">
     <div class="section-heading"><div><h2>Today's medications</h2><p id="daily-summary" class="muted">Loading…</p></div><button id="refresh" class="button secondary" type="button">Refresh</button></div>
     <div class="med-list-tools">
       <label class="search-label">Search medications<input id="med-search" type="search" placeholder="Search name, dose, or schedule"></label>
@@ -85,7 +95,7 @@
     <div id="med-list"><p class="empty">Loading…</p></div>
   </section>
 
-  <section class="panel">
+  <section id="history" class="panel">
     <div class="section-heading"><div><h2>Medication history</h2><p class="muted">Calendar dots show dates with recorded check-offs.</p></div>
       <div class="month-controls"><button id="prev-month" class="button secondary" type="button" aria-label="Previous month">‹</button><strong id="month-label">Month</strong><button id="next-month" class="button secondary" type="button" aria-label="Next month">›</button></div>
     </div>
@@ -93,12 +103,12 @@
     <div class="history-detail"><h3 id="selected-date-label">Select a date</h3><div id="selected-day-logs" class="muted">Choose a day to view its recorded check-offs.</div></div>
   </section>
 
-  <section class="panel">
+  <section id="refills" class="panel">
     <div class="section-heading"><div><h2>Refill tracker</h2><p class="muted">Review quantities and dates you entered. This does not contact a pharmacy.</p></div></div>
     <div id="refill-list"><p class="empty">No refill details yet.</p></div>
   </section>
 
-  <section class="panel">
+  <section id="reminders" class="panel">
     <div class="section-heading"><div><h2>Reminder schedules</h2><p class="muted">Optional daily email reminders. Delivery can be delayed or fail.</p></div></div>
     <form id="reminder-form" class="med-form">
       <label>Medication<select id="reminder-medication" required><option value="">Choose a medication</option></select></label>
@@ -110,6 +120,7 @@
 </section>
 <aside class="notice safety"><strong>Important:</strong> MedTrack is an organizational tool, not a medical device or source of treatment advice. Check-off history is self-reported and does not prove a dose was taken. Refill estimates depend on the quantities and dates you enter. Email reminders are not dependable. Follow your prescription label and care team's instructions. Use test data until privacy and security reviews are complete.</aside>
 </main>
-<footer>MedTrack · Account-based prototype</footer>
+<footer>MedTrack · Account-based prototype<p class="deployment-note">Deployment guidance: see <code>README-MILESTONE-10.md</code> before publishing.</p>
+</footer>
 <script src="config.js"></script><script type="module" src="app.js"></script>
 </body></html>
