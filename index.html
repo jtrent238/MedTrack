@@ -47,6 +47,19 @@
       <button id="password-update" class="button secondary form-action" type="button">Update password</button>
     </form>
     <p id="profile-message" class="message" aria-live="polite"></p>
+    <section class="danger-zone" aria-labelledby="delete-account-heading">
+      <h3 id="delete-account-heading">Delete your account</h3>
+      <p>Deleting your account permanently removes your MedTrack account and the app records associated with it. Download your data first if you want to keep a copy.</p>
+      <form id="delete-account-form">
+        <label for="delete-account-password">Current password</label>
+        <input id="delete-account-password" name="password" type="password" autocomplete="current-password" required />
+        <label for="delete-account-confirmation">Type DELETE to confirm</label>
+        <input id="delete-account-confirmation" name="confirmation" type="text" autocomplete="off" spellcheck="false" required />
+        <button id="delete-account-submit" class="danger-button" type="submit">Permanently delete my account</button>
+      </form>
+      <p id="delete-account-message" class="muted" role="status" aria-live="polite"></p>
+    </section>
+
     <div class="data-tools">
       <h3>Your data</h3>
       <p class="muted">Download a JSON copy of the MedTrack records currently stored in your account.</p>

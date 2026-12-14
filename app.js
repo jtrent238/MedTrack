@@ -177,3 +177,62 @@ $("export-data").addEventListener("click", async () => {
     button.disabled = false;
   }
 });
+
+
+// Account deletion: reauthenticate the signed-in email/password user before invoking
+// the server-side function. Never put the service-role key in browser code.
+const deleteAccountForm = $("delete-account-form");
+if (deleteAccountForm) {
+  deleteAccountForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const message = $("delete-account-message");
+    const submit = $("delete-account-submit");
+    const passwordField = $("delete-account-password");
+    const confirmationField = $("delete-account-confirmation");
+
+    if (!supabase || !currentUser || !currentUser.email) {
+      message.textContent = "Please sign in again before deleting your account.";
+      return;
+    }
+    if (confirmationField.value !== "DELETE") {
+      message.textContent = 'Type DELETE exactly as shown to confirm.';
+      confirmationField.focus();
+      return;
+    }
+    if (!passwordField.value) {
+      message.textContent = "Enter your current password to continue.";
+      passwordField.focus();
+      return;
+    }
+
+    submit.disabled = true;
+    message.textContent = "Verifying your password…";
+    try {
+      const { error: reauthError } = await supabase.auth.signInWithPassword({
+        email: currentUser.email,
+        password: passwordField.value
+      });
+      if (reauthError) throw new Error("Password verification failed. Check your password and try again.");
+
+      message.textContent = "Deleting your account…";
+      const { data, error } = await supabase.functions.invoke("delete-account", {
+        method: "POST"
+      });
+      if (error) throw error;
+      if (!data || data.deleted !== true) {
+        throw new Error("The server did not confirm account deletion. Check the function logs before retrying.");
+      }
+
+      passwordField.value = "";
+      confirmationField.value = "";
+      message.textContent = "Your account deletion was confirmed. Signing out…";
+      await supabase.auth.signOut();
+      const authMessage = $("auth-message");
+      if (authMessage) authMessage.textContent = "Your MedTrack account has been deleted.";
+    } catch (error) {
+      message.textContent = error?.message || "Account deletion could not be completed. Check the function logs and account state.";
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}

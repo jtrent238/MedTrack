@@ -173,3 +173,25 @@ button, a {
 .data-tools{margin-top:18px;padding-top:16px;border-top:1px solid #e6ebf2}
 .data-tools h3{margin-bottom:6px}
 .data-tools a{color:#245bd6}
+
+
+/* Milestone 13: account deletion danger zone */
+.danger-zone {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  border: 1px solid #b45353;
+  border-radius: 0.75rem;
+}
+.danger-zone h3 { margin-top: 0; }
+.danger-zone form {
+  display: grid;
+  gap: 0.65rem;
+  max-width: 28rem;
+}
+.danger-zone input { width: 100%; }
+.danger-button {
+  justify-self: start;
+  background: #9f3030;
+  color: #fff;
+}
+.danger-button:disabled { opacity: 0.65; cursor: wait; }
