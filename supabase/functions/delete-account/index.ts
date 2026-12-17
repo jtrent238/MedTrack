@@ -1,56 +1,70 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+const allowedOrigin = Deno.env.get("MEDTRACK_ALLOWED_ORIGIN") ?? "";
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": allowedOrigin,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
 };
 
+function respond(body: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+  const origin = req.headers.get("origin") ?? "";
+  if (req.method === "OPTIONS") {
+    return origin && origin === allowedOrigin
+      ? new Response("ok", { headers: corsHeaders })
+      : new Response("Origin not allowed", { status: 403 });
+  }
+  if (req.method !== "POST") return respond({ error: "Method not allowed" }, 405);
+  if (!allowedOrigin || origin !== allowedOrigin) return respond({ error: "Origin not allowed" }, 403);
 
   const authorization = req.headers.get("Authorization");
-  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  if (!authorization?.startsWith("Bearer ")) return respond({ error: "Missing bearer token" }, 401);
+
+  const url = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!authorization?.startsWith("Bearer ") || !supabaseUrl || !anonKey || !serviceRoleKey) {
-    return new Response("Unauthorized or server configuration incomplete", { status: 401, headers: corsHeaders });
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anonKey || !serviceKey) {
+    console.error("Account deletion configuration is incomplete.");
+    return respond({ error: "Account deletion is not configured." }, 500);
   }
 
-  // Validate the caller's JWT with Supabase Auth before using the admin client.
-  const userClient = createClient(supabaseUrl, anonKey, {
+  const userClient = createClient(url, anonKey, {
     global: { headers: { Authorization: authorization } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: { user }, error: authError } = await userClient.auth.getUser();
-  if (authError || !user) return new Response("Unauthorized", { status: 401, headers: corsHeaders });
+  const { data: userData, error: userError } = await userClient.auth.getUser();
+  if (userError || !userData.user) return respond({ error: "Invalid or expired session" }, 401);
 
-  const admin = createClient(supabaseUrl, serviceRoleKey, {
+  const admin = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Remove known user-owned application rows before deleting the Auth identity.
-  // Stop on any failure: do not delete the Auth account while app data remains.
-  const steps = [
-    () => admin.from("medication_logs").delete().eq("user_id", user.id),
-    () => admin.from("medication_reminders").delete().eq("user_id", user.id),
-    () => admin.from("medications").delete().eq("user_id", user.id),
-    () => admin.from("profiles").delete().eq("id", user.id),
-  ];
-  for (const remove of steps) {
-    const { error } = await remove();
-    if (error) return new Response("Account data could not be fully removed. Contact support before retrying.", {
-      status: 500, headers: corsHeaders,
-    });
+  // One RPC call means all known app-table deletes commit or roll back together.
+  const { error: cleanupError } = await admin.rpc("delete_medtrack_user_data", {
+    target_user_id: userData.user.id,
+  });
+  if (cleanupError) {
+    console.error("Transactional data cleanup failed:", cleanupError.message);
+    return respond({ error: "App data cleanup failed; review function logs before retrying.", stage: "data_cleanup" }, 500);
   }
 
-  const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
-  if (deleteError) return new Response("Application data was removed, but the sign-in account could not be deleted. Contact support.", {
-    status: 500, headers: corsHeaders,
-  });
-
-  return new Response(JSON.stringify({ deleted: true }), {
-    status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
+  // Supabase Auth Admin is a separate service; this step is not part of the SQL transaction.
+  const { error: authError } = await admin.auth.admin.deleteUser(userData.user.id);
+  if (authError) {
+    console.error("Auth deletion failed after app data cleanup:", authError.message);
+    return respond({
+      error: "App data was deleted, but Auth account deletion failed. Contact support; the account may still exist.",
+      stage: "auth_deletion",
+      app_data_deleted: true,
+    }, 500);
+  }
+  return respond({ deleted: true });
 });
