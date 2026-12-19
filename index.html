@@ -119,6 +119,18 @@
     <div class="section-heading"><div><h2>Medication history</h2><p class="muted">Calendar dots show dates with recorded check-offs.</p></div>
       <div class="month-controls"><button id="prev-month" class="button secondary" type="button" aria-label="Previous month">‹</button><strong id="month-label">Month</strong><button id="next-month" class="button secondary" type="button" aria-label="Next month">›</button></div>
     </div>
+    <div class="history-tools" aria-label="Filter medication history">
+      <label>Medication
+        <select id="history-medication-filter">
+          <option value="all">All medications</option>
+        </select>
+      </label>
+      <label>Search history
+        <input id="history-search" type="search" placeholder="Search medication name, dose, or schedule">
+      </label>
+      <button id="clear-history-filters" class="button secondary" type="button">Clear filters</button>
+    </div>
+    <p id="history-filter-summary" class="history-summary muted" aria-live="polite"></p>
     <div class="calendar" id="calendar"></div>
     <div class="history-detail"><h3 id="selected-date-label">Select a date</h3><div id="selected-day-logs" class="muted">Choose a day to view its recorded check-offs.</div></div>
   </section>
@@ -141,6 +153,9 @@
 <aside class="notice safety"><strong>Important:</strong> MedTrack is an organizational tool, not a medical device or source of treatment advice. Check-off history is self-reported and does not prove a dose was taken. Refill estimates depend on the quantities and dates you enter. Email reminders are not dependable. Follow your prescription label and care team's instructions. Use test data until privacy and security reviews are complete.</aside>
 </main>
 <footer>MedTrack · Account-based prototype<p class="deployment-note">Deployment guidance: see <code>README-MILESTONE-10.md</code> before publishing.</p>
+  <h6>
+    Made in memory of Bonnie Diane Patterson
+  </h6>
 </footer>
 <script src="config.js"></script><script type="module" src="app.js"></script>
 </body></html>

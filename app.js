@@ -24,6 +24,12 @@ async function loadMeds(){
  todayTaken=new Set((logs||[]).map(x=>x.medication_id));
  $("daily-summary").textContent=`${todayTaken.size} of ${medications.length} marked taken today`;
  $("reminder-medication").innerHTML='<option value="">Choose a medication</option>'+medications.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join("");
+ const historyFilter=$("history-medication-filter");
+ if(historyFilter){
+  const prior=historyFilter.value;
+  historyFilter.innerHTML='<option value="all">All medications</option>'+medications.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join("");
+  historyFilter.value=medications.some(m=>m.id===prior)?prior:"all";
+ }
  $("stat-med-count").textContent=medications.length;
  renderMedicationList();
 }
@@ -52,8 +58,43 @@ function refillState(m){const today=localDate();if(m.quantity_remaining!==null&&
 function renderRefills(){const items=medications.filter(m=>m.quantity_remaining!==null||m.refill_by);const review=items.filter(m=>["status-overdue","status-soon"].includes(refillState(m).cls)).length;$("stat-refills").textContent=review;if(!items.length){$("refill-list").innerHTML='<p class="empty">Add quantity or refill-date details when adding or editing a medication.</p>';return}$("refill-list").innerHTML=items.map(m=>{const st=refillState(m);const meta=[m.quantity_remaining!==null?`Remaining: ${esc(m.quantity_remaining)}`:"",m.refill_threshold!==null?`Alert threshold: ${esc(m.refill_threshold)}`:"",m.refill_by?`Refill by: ${esc(m.refill_by)}`:""].filter(Boolean).join(" · ");return `<article class="refill-row"><div><h3>${esc(m.name)}</h3><p class="refill-meta">${meta}</p></div><span class="status-pill ${st.cls}">${st.label}</span></article>`}).join("")}
 async function loadReminders(){if(!currentUser)return;const {data,error}=await supabase.from("medication_reminders").select("id,medication_id,reminder_time,timezone,enabled").eq("user_id",currentUser.id).order("reminder_time");if(error){$("reminder-list").innerHTML='<p class="empty">Reminder setup is not complete. Apply the Milestone 5 SQL migration.</p>';msg("reminder-message",error.message,true);return}const byId=new Map(medications.map(m=>[m.id,m]));$("reminder-list").innerHTML=data?.length?data.map(r=>`<article class="reminder-row"><div><h3>${esc(byId.get(r.medication_id)?.name||"Medication")}</h3><p class="med-details">${esc(String(r.reminder_time).slice(0,5))} · ${esc(r.timezone)} · ${r.enabled?"Enabled":"Paused"}</p></div><div class="med-actions"><button class="button secondary" data-rem-action="toggle" data-id="${r.id}" data-enabled="${r.enabled}">${r.enabled?"Pause":"Enable"}</button><button class="button secondary" data-rem-action="delete" data-id="${r.id}">Delete</button></div></article>`).join(""):'<p class="empty">No reminder schedules yet.</p>'}
 async function loadHistoryAndStats(){if(!currentUser)return;const start=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1),end=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,0);const from=localDate(start),to=localDate(end);const {data,error}=await supabase.from("medication_logs").select("medication_id,taken_on").eq("user_id",currentUser.id).gte("taken_on",from).lte("taken_on",to);if(error){msg("med-message",error.message,true);return}monthLogs=data||[];logsByDate=new Map();for(const log of monthLogs){if(!logsByDate.has(log.taken_on))logsByDate.set(log.taken_on,[]);logsByDate.get(log.taken_on).push(log)}renderCalendar();renderSelectedDay();const since=new Date();since.setDate(since.getDate()-29);const {data:recent,error:re}=await supabase.from("medication_logs").select("medication_id,taken_on").eq("user_id",currentUser.id).gte("taken_on",localDate(since)).lte("taken_on",localDate());if(re){msg("med-message",re.message,true);return}const rows=recent||[];$("stat-checkoffs").textContent=rows.length;$("stat-active-days").textContent=new Set(rows.map(x=>x.taken_on)).size}
-function renderCalendar(){const year=calendarMonth.getFullYear(),month=calendarMonth.getMonth();$("month-label").textContent=calendarMonth.toLocaleDateString(undefined,{month:"long",year:"numeric"});const first=new Date(year,month,1),days=new Date(year,month+1,0).getDate(),offset=first.getDay();let html=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=>`<div class="calendar-head">${d}</div>`).join("");for(let i=0;i<offset;i++)html+='<div></div>';for(let d=1;d<=days;d++){const date=localDate(new Date(year,month,d)),has=(logsByDate.get(date)||[]).length>0,sel=date===selectedDate,today=date===localDate();html+=`<button type="button" class="calendar-day ${sel?"selected":""} ${today?"today":""}" data-date="${date}" aria-label="${date}${has?", has check-offs":""}"><span class="day-num">${d}</span>${has?'<span class="dot"></span>':'<span style="height:6px"></span>'}</button>`}$("calendar").innerHTML=html}
-function renderSelectedDay(){const logs=logsByDate.get(selectedDate)||[];$("selected-date-label").textContent=dateLabel(selectedDate);if(!logs.length){$("selected-day-logs").textContent="No check-offs recorded for this date.";return}const byId=new Map(medications.map(m=>[m.id,m]));$("selected-day-logs").innerHTML=logs.map(l=>`<div class="history-entry">✓ ${esc(byId.get(l.medication_id)?.name||"Medication")}</div>`).join("")}
+function filteredHistoryLogs(){
+ const medicationId=$("history-medication-filter")?.value||"all";
+ const query=($("history-search")?.value||"").trim().toLowerCase();
+ return monthLogs.filter(log=>{
+  if(medicationId!=="all"&&log.medication_id!==medicationId)return false;
+  const med=medications.find(m=>m.id===log.medication_id);
+  if(!query)return true;
+  const hay=[med?.name,med?.dose,med?.schedule].filter(Boolean).join(" ").toLowerCase();
+  return hay.includes(query);
+ });
+}
+function renderCalendar(){
+ const year=calendarMonth.getFullYear(),month=calendarMonth.getMonth();
+ $("month-label").textContent=calendarMonth.toLocaleDateString(undefined,{month:"long",year:"numeric"});
+ const filtered=filteredHistoryLogs(),dates=new Set(filtered.map(x=>x.taken_on));
+ const first=new Date(year,month,1),days=new Date(year,month+1,0).getDate(),offset=first.getDay();
+ let html=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=>`<div class="calendar-head">${d}</div>`).join("");
+ for(let i=0;i<offset;i++)html+='<div></div>';
+ for(let d=1;d<=days;d++){
+  const date=localDate(new Date(year,month,d)),has=dates.has(date),sel=date===selectedDate,today=date===localDate();
+  html+=`<button type="button" class="calendar-day ${sel?"selected":""} ${today?"today":""}" data-date="${date}" aria-label="${date}${has?", has matching check-offs":""}"><span class="day-num">${d}</span>${has?'<span class="dot"></span>':'<span style="height:6px"></span>'}</button>`;
+ }
+ $("calendar").innerHTML=html;
+ $("history-filter-summary").textContent=`Showing ${filtered.length} check-off${filtered.length===1?"":"s"} in this month.`;
+}
+function renderSelectedDay(){
+ const logs=filteredHistoryLogs().filter(log=>log.taken_on===selectedDate);
+ $("selected-date-label").textContent=dateLabel(selectedDate);
+ if(!logs.length){$("selected-day-logs").textContent="No matching check-offs recorded for this date.";return}
+ const byId=new Map(medications.map(m=>[m.id,m]));
+ $("selected-day-logs").innerHTML=logs.map(log=>{
+  const med=byId.get(log.medication_id);
+  const details=[med?.dose,med?.schedule].filter(Boolean).join(" · ");
+  return `<div class="history-entry"><strong>✓ ${esc(med?.name||"Medication")}</strong>${details?`<span class="history-entry-detail">${esc(details)}</span>`:""}</div>`;
+ }).join("");
+}
+function renderHistoryFilters(){renderCalendar();renderSelectedDay();}
 $("calendar").addEventListener("click",e=>{const b=e.target.closest("button[data-date]");if(!b)return;selectedDate=b.dataset.date;renderCalendar();renderSelectedDay()});
 $("prev-month").onclick=async()=>{calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()-1,1);await loadHistoryAndStats()};
 $("next-month").onclick=async()=>{calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1);await loadHistoryAndStats()};
@@ -236,3 +277,13 @@ if (deleteAccountForm) {
     }
   });
 }
+
+
+/* Milestone 15: searchable, medication-filtered history. */
+$("history-medication-filter").addEventListener("change", renderHistoryFilters);
+$("history-search").addEventListener("input", renderHistoryFilters);
+$("clear-history-filters").addEventListener("click", () => {
+  $("history-medication-filter").value = "all";
+  $("history-search").value = "";
+  renderHistoryFilters();
+});
