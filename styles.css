@@ -232,3 +232,178 @@ button, a {
   .history-tools { grid-template-columns: 1fr; }
   .history-tools .button { width: 100%; }
 }
+
+/* Theme controls */
+#header-actions,
+#account-area {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 82px;
+  color: #344054;
+  background: #edf2f8;
+  border: 1px solid #dce5f2;
+}
+.theme-icon {
+  font-size: 17px;
+  line-height: 1;
+}
+
+/* Dark theme */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  color: #e5eaf3;
+  background: #111827;
+}
+:root[data-theme="dark"] body {
+  color: #e5eaf3;
+  background: #111827;
+}
+:root[data-theme="dark"] .site-header,
+:root[data-theme="dark"] .quick-nav,
+:root[data-theme="dark"] .panel,
+:root[data-theme="dark"] .stat-card,
+:root[data-theme="dark"] .calendar-day,
+:root[data-theme="dark"] .safety,
+:root[data-theme="dark"] .med-editor {
+  background: #1b2433;
+  border-color: #303b4d;
+  color: #e5eaf3;
+}
+:root[data-theme="dark"] .site-header {
+  border-bottom-color: #303b4d;
+}
+:root[data-theme="dark"] .brand p,
+:root[data-theme="dark"] .muted,
+:root[data-theme="dark"] .med-details,
+:root[data-theme="dark"] .stat-label,
+:root[data-theme="dark"] .stat-note,
+:root[data-theme="dark"] .empty,
+:root[data-theme="dark"] .calendar-head,
+:root[data-theme="dark"] .refill-meta,
+:root[data-theme="dark"] footer,
+:root[data-theme="dark"] .deployment-note,
+:root[data-theme="dark"] .history-entry-detail {
+  color: #9eabc0;
+}
+:root[data-theme="dark"] h1,
+:root[data-theme="dark"] h2,
+:root[data-theme="dark"] h3,
+:root[data-theme="dark"] strong,
+:root[data-theme="dark"] label,
+:root[data-theme="dark"] #profile-email {
+  color: #edf2fa;
+}
+:root[data-theme="dark"] .brand-mark,
+:root[data-theme="dark"] .quick-nav a:hover,
+:root[data-theme="dark"] .quick-nav a:focus-visible,
+:root[data-theme="dark"] .calendar-day.today {
+  background: #263a5e;
+  color: #9ebeff;
+}
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] .med-list-tools input,
+:root[data-theme="dark"] .med-list-tools select,
+:root[data-theme="dark"] .history-tools input,
+:root[data-theme="dark"] .history-tools select {
+  background: #111827;
+  border-color: #46546a;
+  color: #edf2fa;
+}
+:root[data-theme="dark"] input::placeholder {
+  color: #7f8da3;
+}
+:root[data-theme="dark"] .secondary,
+:root[data-theme="dark"] .theme-toggle {
+  background: #303b4d;
+  border-color: #46546a;
+  color: #dce4f0;
+}
+:root[data-theme="dark"] .primary {
+  background: #4d7fe7;
+  color: #fff;
+}
+:root[data-theme="dark"] .tab {
+  color: #9eabc0;
+}
+:root[data-theme="dark"] .tab.active,
+:root[data-theme="dark"] .quick-nav a,
+:root[data-theme="dark"] .data-tools a {
+  color: #9ebeff;
+}
+:root[data-theme="dark"] .tabs,
+:root[data-theme="dark"] .med-row,
+:root[data-theme="dark"] .reminder-row,
+:root[data-theme="dark"] .refill-row,
+:root[data-theme="dark"] .history-detail,
+:root[data-theme="dark"] .history-entry,
+:root[data-theme="dark"] .data-tools,
+:root[data-theme="dark"] .calendar-day,
+:root[data-theme="dark"] .quick-nav {
+  border-color: #303b4d;
+}
+:root[data-theme="dark"] .calendar-day.muted-day {
+  background: #141c28;
+  color: #69778c;
+}
+:root[data-theme="dark"] .calendar-day.selected {
+  border-color: #72a0ff;
+  outline-color: #72a0ff;
+}
+:root[data-theme="dark"] .warning {
+  background: #3a301d;
+  border-color: #705a29;
+  color: #f1d58a;
+}
+:root[data-theme="dark"] .danger-zone {
+  border-color: #a85a60;
+  background: #241a20;
+}
+:root[data-theme="dark"] .status-neutral {
+  background: #303b4d;
+  color: #dce4f0;
+}
+:root[data-theme="dark"] .status-ok {
+  background: #173729;
+  color: #79d9a8;
+}
+:root[data-theme="dark"] .status-soon {
+  background: #3b321c;
+  color: #e5c26e;
+}
+:root[data-theme="dark"] .status-overdue,
+:root[data-theme="dark"] .message.error {
+  background: #402329;
+  color: #ff9e9e;
+}
+:root[data-theme="dark"] .status-overdue {
+  background: #402329;
+}
+:root[data-theme="dark"] .message,
+:root[data-theme="dark"] .taken {
+  color: #79d9a8;
+}
+:root[data-theme="dark"] .message.error {
+  background: transparent;
+  color: #ff9e9e;
+}
+:root[data-theme="dark"] .panel {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+@media (max-width: 700px) {
+  #header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  #account-area {
+    gap: 6px;
+  }
+}

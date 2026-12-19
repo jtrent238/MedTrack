@@ -2,6 +2,26 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const cfg=window.MEDTRACK_CONFIG||{},configured=cfg.supabaseUrl?.startsWith("https://")&&cfg.supabasePublishableKey&&!cfg.supabasePublishableKey.includes("PASTE_YOUR");
 const $=id=>document.getElementById(id);let supabase=null,currentUser=null,medications=[],calendarMonth=new Date(),selectedDate=localDate();
 let monthLogs=[],logsByDate=new Map(),todayTaken=new Set(),editingMedicationId=null;
+
+function applyTheme(theme) {
+  const dark = theme === "dark";
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#111827" : "#f4f7fb");
+  const toggle = $("theme-toggle");
+  if (toggle) {
+    toggle.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+    toggle.setAttribute("aria-pressed", String(dark));
+    toggle.querySelector(".theme-icon").textContent = dark ? "☀" : "☾";
+    toggle.querySelector(".theme-label").textContent = dark ? "Light" : "Dark";
+  }
+}
+const initialTheme = document.documentElement.dataset.theme || "light";
+applyTheme(initialTheme);
+$("theme-toggle")?.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  applyTheme(next);
+  try { localStorage.setItem("medtrack-theme", next); } catch (_) {}
+});
 function localDate(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function msg(id,text,error=false){const e=$(id);e.textContent=text;e.classList.toggle("error",error)}
