@@ -1,6 +1,5 @@
-// Supabase project settings. The publishable/anon key is intended for browser use.
-// NEVER put a Supabase secret or service_role key in this file.
+// Keep the Supabase publishable key here. Never put service_role or secret keys in browser code.
 window.MEDTRACK_CONFIG = {
-  supabaseUrl: "https://wevbanvfqhjztrnwetxt.supabase.co",
-  supabasePublishableKey: "sb_publishable_YCeFCYbUWqZ9UJOBgOigOA_ia4h4Eh2"
+  supabaseUrl: "PASTE_YOUR_SUPABASE_PROJECT_URL_HERE",
+  supabasePublishableKey: "PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY_HERE"
 };

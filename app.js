@@ -2,26 +2,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const cfg=window.MEDTRACK_CONFIG||{},configured=cfg.supabaseUrl?.startsWith("https://")&&cfg.supabasePublishableKey&&!cfg.supabasePublishableKey.includes("PASTE_YOUR");
 const $=id=>document.getElementById(id);let supabase=null,currentUser=null,medications=[],calendarMonth=new Date(),selectedDate=localDate();
 let monthLogs=[],logsByDate=new Map(),todayTaken=new Set(),editingMedicationId=null;
-
-function applyTheme(theme) {
-  const dark = theme === "dark";
-  document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#111827" : "#f4f7fb");
-  const toggle = $("theme-toggle");
-  if (toggle) {
-    toggle.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
-    toggle.setAttribute("aria-pressed", String(dark));
-    toggle.querySelector(".theme-icon").textContent = dark ? "☀" : "☾";
-    toggle.querySelector(".theme-label").textContent = dark ? "Light" : "Dark";
-  }
-}
-const initialTheme = document.documentElement.dataset.theme || "light";
-applyTheme(initialTheme);
-$("theme-toggle")?.addEventListener("click", () => {
-  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  applyTheme(next);
-  try { localStorage.setItem("medtrack-theme", next); } catch (_) {}
-});
 function localDate(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function msg(id,text,error=false){const e=$(id);e.textContent=text;e.classList.toggle("error",error)}
@@ -39,7 +19,7 @@ async function loadMeds(){
  const {data,error}=await supabase.from("medications").select("id,name,dose,schedule,usual_time,quantity_remaining,refill_threshold,refill_by,created_at").eq("user_id",currentUser.id).order("created_at");
  if(error){msg("med-message",error.message,true);return}
  medications=data||[];
- const {data:logs,error:le}=await supabase.from("medication_logs").select("medication_id,taken_on").eq("user_id",currentUser.id).eq("taken_on",localDate());
+ const {data:logs,error:le}=await supabase.from("medication_logs").select("medication_id,taken_on,medication_name_snapshot,dose_snapshot,schedule_snapshot").eq("user_id",currentUser.id).eq("taken_on",localDate());
  if(le){msg("med-message",le.message,true);return}
  todayTaken=new Set((logs||[]).map(x=>x.medication_id));
  $("daily-summary").textContent=`${todayTaken.size} of ${medications.length} marked taken today`;
@@ -49,6 +29,18 @@ async function loadMeds(){
   const prior=historyFilter.value;
   historyFilter.innerHTML='<option value="all">All medications</option>'+medications.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join("");
   historyFilter.value=medications.some(m=>m.id===prior)?prior:"all";
+ }
+ const changeFilter=$("change-history-medication");
+ if(changeFilter){
+  const priorChange=changeFilter.value;
+  changeFilter.innerHTML='<option value="all">All medications</option>'+medications.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join("");
+  changeFilter.value=medications.some(m=>m.id===priorChange)?priorChange:"all";
+ }
+ const reportFilter=$("history-report-medication");
+ if(reportFilter){
+  const priorReport=reportFilter.value;
+  reportFilter.innerHTML='<option value="all">All medications</option>'+medications.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join("");
+  reportFilter.value=medications.some(m=>m.id===priorReport)?priorReport:"all";
  }
  $("stat-med-count").textContent=medications.length;
  renderMedicationList();
@@ -77,7 +69,7 @@ function closeMedicationEditor(){editingMedicationId=null;$("med-editor").classL
 function refillState(m){const today=localDate();if(m.quantity_remaining!==null&&m.refill_threshold!==null&&Number(m.quantity_remaining)<=Number(m.refill_threshold))return {label:"Low quantity",cls:"status-overdue"};if(m.refill_by&&m.refill_by<=today)return {label:"Refill date reached",cls:"status-overdue"};if(m.refill_by){const diff=Math.ceil((new Date(m.refill_by+"T00:00:00")-new Date(today+"T00:00:00"))/86400000);if(diff<=7)return {label:"Refill coming up",cls:"status-soon"}}return {label:"On your list",cls:"status-neutral"}}
 function renderRefills(){const items=medications.filter(m=>m.quantity_remaining!==null||m.refill_by);const review=items.filter(m=>["status-overdue","status-soon"].includes(refillState(m).cls)).length;$("stat-refills").textContent=review;if(!items.length){$("refill-list").innerHTML='<p class="empty">Add quantity or refill-date details when adding or editing a medication.</p>';return}$("refill-list").innerHTML=items.map(m=>{const st=refillState(m);const meta=[m.quantity_remaining!==null?`Remaining: ${esc(m.quantity_remaining)}`:"",m.refill_threshold!==null?`Alert threshold: ${esc(m.refill_threshold)}`:"",m.refill_by?`Refill by: ${esc(m.refill_by)}`:""].filter(Boolean).join(" · ");return `<article class="refill-row"><div><h3>${esc(m.name)}</h3><p class="refill-meta">${meta}</p></div><span class="status-pill ${st.cls}">${st.label}</span></article>`}).join("")}
 async function loadReminders(){if(!currentUser)return;const {data,error}=await supabase.from("medication_reminders").select("id,medication_id,reminder_time,timezone,enabled").eq("user_id",currentUser.id).order("reminder_time");if(error){$("reminder-list").innerHTML='<p class="empty">Reminder setup is not complete. Apply the Milestone 5 SQL migration.</p>';msg("reminder-message",error.message,true);return}const byId=new Map(medications.map(m=>[m.id,m]));$("reminder-list").innerHTML=data?.length?data.map(r=>`<article class="reminder-row"><div><h3>${esc(byId.get(r.medication_id)?.name||"Medication")}</h3><p class="med-details">${esc(String(r.reminder_time).slice(0,5))} · ${esc(r.timezone)} · ${r.enabled?"Enabled":"Paused"}</p></div><div class="med-actions"><button class="button secondary" data-rem-action="toggle" data-id="${r.id}" data-enabled="${r.enabled}">${r.enabled?"Pause":"Enable"}</button><button class="button secondary" data-rem-action="delete" data-id="${r.id}">Delete</button></div></article>`).join(""):'<p class="empty">No reminder schedules yet.</p>'}
-async function loadHistoryAndStats(){if(!currentUser)return;const start=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1),end=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,0);const from=localDate(start),to=localDate(end);const {data,error}=await supabase.from("medication_logs").select("medication_id,taken_on").eq("user_id",currentUser.id).gte("taken_on",from).lte("taken_on",to);if(error){msg("med-message",error.message,true);return}monthLogs=data||[];logsByDate=new Map();for(const log of monthLogs){if(!logsByDate.has(log.taken_on))logsByDate.set(log.taken_on,[]);logsByDate.get(log.taken_on).push(log)}renderCalendar();renderSelectedDay();const since=new Date();since.setDate(since.getDate()-29);const {data:recent,error:re}=await supabase.from("medication_logs").select("medication_id,taken_on").eq("user_id",currentUser.id).gte("taken_on",localDate(since)).lte("taken_on",localDate());if(re){msg("med-message",re.message,true);return}const rows=recent||[];$("stat-checkoffs").textContent=rows.length;$("stat-active-days").textContent=new Set(rows.map(x=>x.taken_on)).size}
+async function loadHistoryAndStats(){if(!currentUser)return;const start=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1),end=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,0);const from=localDate(start),to=localDate(end);const {data,error}=await supabase.from("medication_logs").select("medication_id,taken_on,medication_name_snapshot,dose_snapshot,schedule_snapshot").eq("user_id",currentUser.id).gte("taken_on",from).lte("taken_on",to);if(error){msg("med-message",error.message,true);return}monthLogs=data||[];logsByDate=new Map();for(const log of monthLogs){if(!logsByDate.has(log.taken_on))logsByDate.set(log.taken_on,[]);logsByDate.get(log.taken_on).push(log)}renderCalendar();renderSelectedDay();const since=new Date();since.setDate(since.getDate()-29);const {data:recent,error:re}=await supabase.from("medication_logs").select("medication_id,taken_on,medication_name_snapshot,dose_snapshot,schedule_snapshot").eq("user_id",currentUser.id).gte("taken_on",localDate(since)).lte("taken_on",localDate());if(re){msg("med-message",re.message,true);return}const rows=recent||[];$("stat-checkoffs").textContent=rows.length;$("stat-active-days").textContent=new Set(rows.map(x=>x.taken_on)).size}
 function filteredHistoryLogs(){
  const medicationId=$("history-medication-filter")?.value||"all";
  const query=($("history-search")?.value||"").trim().toLowerCase();
@@ -120,7 +112,7 @@ $("prev-month").onclick=async()=>{calendarMonth=new Date(calendarMonth.getFullYe
 $("next-month").onclick=async()=>{calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1);await loadHistoryAndStats()};
 $("refresh").onclick=loadAll;
 $("med-form").addEventListener("submit",async e=>{e.preventDefault();const p={user_id:currentUser.id,name:$("med-name").value.trim(),dose:$("med-dose").value.trim()||null,schedule:$("med-schedule").value.trim()||null,usual_time:$("med-time").value||null,quantity_remaining:$("med-quantity").value===""?null:Number($("med-quantity").value),refill_threshold:$("med-threshold").value===""?null:Number($("med-threshold").value),refill_by:$("med-refill-date").value||null};const {error}=await supabase.from("medications").insert(p);if(error)msg("med-message",error.message,true);else{e.target.reset();msg("med-message","Medication added.");await loadAll()}});
-$("med-list").addEventListener("click",async e=>{const b=e.target.closest("button[data-action]");if(!b)return;const id=b.dataset.id;let error=null;if(b.dataset.action==="toggle"){const {data:x,error:re}=await supabase.from("medication_logs").select("id").eq("medication_id",id).eq("user_id",currentUser.id).eq("taken_on",localDate()).maybeSingle();error=re;if(!error&&x)({error}=await supabase.from("medication_logs").delete().eq("id",x.id).eq("user_id",currentUser.id));else if(!error)({error}=await supabase.from("medication_logs").insert({medication_id:id,user_id:currentUser.id,taken_on:localDate()}))}else if(b.dataset.action==="delete"){if(!confirm("Remove this medication and its history and reminders?"))return;({error}=await supabase.from("medications").delete().eq("id",id).eq("user_id",currentUser.id))}else if(b.dataset.action==="edit"){openMedicationEditor(id);return}if(error)msg("med-message",error.message,true);else{msg("med-message","Updated.");await loadAll()}});
+$("med-list").addEventListener("click",async e=>{const b=e.target.closest("button[data-action]");if(!b)return;const id=b.dataset.id;let error=null;if(b.dataset.action==="toggle"){const {data:x,error:re}=await supabase.from("medication_logs").select("id").eq("medication_id",id).eq("user_id",currentUser.id).eq("taken_on",localDate()).maybeSingle();error=re;if(!error&&x)({error}=await supabase.from("medication_logs").delete().eq("id",x.id).eq("user_id",currentUser.id));else if(!error)({error}=await supabase.from("medication_logs").insert({medication_id:id,user_id:currentUser.id,taken_on:localDate(),medication_name_snapshot:medications.find(m=>m.id===id)?.name||null,dose_snapshot:medications.find(m=>m.id===id)?.dose||null,schedule_snapshot:medications.find(m=>m.id===id)?.schedule||null}))}else if(b.dataset.action==="delete"){if(!confirm("Remove this medication and its history and reminders?"))return;({error}=await supabase.from("medications").delete().eq("id",id).eq("user_id",currentUser.id))}else if(b.dataset.action==="edit"){openMedicationEditor(id);return}if(error)msg("med-message",error.message,true);else{msg("med-message","Updated.");await loadAll()}});
 $("reminder-form").addEventListener("submit",async e=>{e.preventDefault();const medication_id=$("reminder-medication").value,reminder_time=$("reminder-time").value,timezone=$("reminder-timezone").value;if(!medication_id){msg("reminder-message","Choose a medication.",true);return}const {error}=await supabase.from("medication_reminders").insert({user_id:currentUser.id,medication_id,reminder_time,timezone});if(error)msg("reminder-message",error.message,true);else{msg("reminder-message","Reminder schedule added.");e.target.reset();await loadReminders()}});
 $("reminder-list").addEventListener("click",async e=>{const b=e.target.closest("button[data-rem-action]");if(!b)return;let error=null;if(b.dataset.remAction==="toggle")({error}=await supabase.from("medication_reminders").update({enabled:b.dataset.enabled!=="true"}).eq("id",b.dataset.id).eq("user_id",currentUser.id));else if(b.dataset.remAction==="delete")({error}=await supabase.from("medication_reminders").delete().eq("id",b.dataset.id).eq("user_id",currentUser.id));if(error)msg("reminder-message",error.message,true);else await loadReminders()});
 
@@ -307,3 +299,104 @@ $("clear-history-filters").addEventListener("click", () => {
   $("history-search").value = "";
   renderHistoryFilters();
 });
+
+
+/* Milestone 16: date-range history reports and CSV export. */
+let historyReportRows=[];
+function reportCsvCell(value){
+ let s=String(value??"");
+ // Guard spreadsheet formula injection before applying CSV quoting.
+ if(/^[\s]*[=+\-@]/.test(s))s="'"+s;
+ return '"'+s.replace(/"/g,'""')+'"';
+}
+function downloadHistoryCsv(){
+ if(!historyReportRows.length){msg("history-report-status","Run a report with matching records before exporting.",true);return}
+ const byId=new Map(medications.map(m=>[m.id,m]));
+ const rows=[["date","medication_name","dose","schedule","medication_id"]];
+ for(const log of historyReportRows){
+  const med=byId.get(log.medication_id);
+  rows.push([log.taken_on,log.medication_name_snapshot||med?.name||"Medication",log.dose_snapshot||med?.dose||"",log.schedule_snapshot||med?.schedule||"",log.medication_id||""]);
+ }
+ const csv="\uFEFF"+rows.map(row=>row.map(reportCsvCell).join(",")).join("\r\n");
+ const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+ const url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=`medtrack-history-${$("history-report-start").value}-to-${$("history-report-end").value}.csv`;
+ document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+}
+async function runHistoryReport(){
+ const start=$("history-report-start").value,end=$("history-report-end").value,medicationId=$("history-report-medication").value||"all";
+ const status=$("history-report-status"),results=$("history-report-results"),exportButton=$("export-history-csv"),runButton=$("run-history-report");
+ historyReportRows=[];exportButton.disabled=true;results.innerHTML="";
+ if(!supabase||!currentUser){status.textContent="Sign in to run a history report.";return}
+ if(!start||!end||!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)){status.textContent="Enter a valid start and end date.";return}
+ if(start>end){status.textContent="The start date must be on or before the end date.";return}
+ runButton.disabled=true;status.textContent="Loading matching check-offs…";
+ try{
+  const pageSize=1000;let offset=0,all=[];
+  while(true){
+   let query=supabase.from("medication_logs").select("medication_id,taken_on,medication_name_snapshot,dose_snapshot,schedule_snapshot")
+    .eq("user_id",currentUser.id).gte("taken_on",start).lte("taken_on",end)
+    .order("taken_on",{ascending:true}).range(offset,offset+pageSize-1);
+   if(medicationId!=="all")query=query.eq("medication_id",medicationId);
+   const {data,error}=await query;
+   if(error)throw error;
+   const page=data||[];all=all.concat(page);
+   if(page.length<pageSize)break;
+   offset+=pageSize;
+  }
+  historyReportRows=all;
+  const byId=new Map(medications.map(m=>[m.id,m]));
+  status.textContent=`${all.length} check-off${all.length===1?"":"s"} found from ${start} through ${end}.`;
+  if(!all.length){results.innerHTML='<p class="empty">No matching check-offs in this date range.</p>';return}
+  const counts=new Map();
+  for(const log of all){const med=byId.get(log.medication_id);const key=med?.name||"Medication";counts.set(key,(counts.get(key)||0)+1)}
+  results.innerHTML='<ul class="history-report-list">'+[...counts.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([name,count])=>`<li><strong>${esc(name)}</strong><span>${count} check-off${count===1?"":"s"}</span></li>`).join("")+'</ul>';
+  exportButton.disabled=false;
+ }catch(error){
+  historyReportRows=[];status.textContent=error?.message||"The report could not be loaded.";results.innerHTML="";
+ }finally{runButton.disabled=false}
+}
+(function initHistoryReport(){
+ const today=localDate(),start=new Date();start.setDate(start.getDate()-29);
+ $("history-report-start").value=localDate(start);
+ $("history-report-end").value=today;
+ $("run-history-report").addEventListener("click",runHistoryReport);
+ $("export-history-csv").addEventListener("click",downloadHistoryCsv);
+ for(const id of ["history-report-start","history-report-end","history-report-medication"]){
+  $(id).addEventListener("change",()=>{historyReportRows=[];$("export-history-csv").disabled=true;$("history-report-results").innerHTML="";$("history-report-status").textContent="Filters changed. Run the report again to refresh results."});
+ }
+})();
+
+
+/* Milestone 18: medication change timeline. The database trigger writes audit rows. */
+async function loadMedicationChangeTimeline(){
+ const status=$("change-history-status"),results=$("change-history-results"),button=$("load-change-history");
+ if(!supabase||!currentUser){status.textContent="Sign in to view medication changes.";return}
+ const medicationId=$("change-history-medication").value||"all";
+ button.disabled=true;status.textContent="Loading saved changes…";results.innerHTML="";
+ try{
+  let query=supabase.from("medication_change_history")
+   .select("id,medication_id,changed_at,old_name,new_name,old_dose,new_dose,old_schedule,new_schedule,old_usual_time,new_usual_time")
+   .eq("user_id",currentUser.id).order("changed_at",{ascending:false}).limit(500);
+  if(medicationId!=="all")query=query.eq("medication_id",medicationId);
+  const {data,error}=await query;
+  if(error)throw error;
+  const rows=data||[];
+  if(!rows.length){status.textContent="No medication changes found for this selection.";return}
+  status.textContent=`Showing ${rows.length} recent change${rows.length===1?"":"s"}.`;
+  results.innerHTML=rows.map(row=>{
+   const when=new Date(row.changed_at).toLocaleString();
+   const items=[
+    ["Name",row.old_name,row.new_name],
+    ["Dose",row.old_dose,row.new_dose],
+    ["Schedule",row.old_schedule,row.new_schedule],
+    ["Usual time",row.old_usual_time,row.new_usual_time]
+   ].filter(([,before,after])=>before!==after)
+    .map(([label,before,after])=>`<li><span class="muted">${label}:</span> ${esc(before||"—")} → ${esc(after||"—")}</li>`).join("");
+   return `<article class="history-report-row"><h4>${esc(row.new_name||row.old_name||"Medication")} <span class="muted">· ${esc(when)}</span></h4><ul>${items||"<li>Medication record updated.</li>"}</ul></article>`;
+  }).join("");
+ }catch(error){status.textContent=`Could not load timeline: ${error.message}`;}
+ finally{button.disabled=false;}
+}
+$("load-change-history").addEventListener("click",loadMedicationChangeTimeline);
+$("change-history-medication").addEventListener("change",()=>{ $("change-history-results").innerHTML=""; $("change-history-status").textContent="Selection changed. Load the timeline to refresh."; });
