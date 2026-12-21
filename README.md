@@ -8,6 +8,9 @@ MedTrack is a browser-based medication organization prototype built with plain H
 - Search medications and filter today's list by pending or marked check-offs.
 - Mark medications taken for the day and undo a check-off.
 - Review medication history in a calendar with medication and text filters.
+- Generate date-range history reports and export matching check-offs to CSV.
+- Preserve medication name, dose, and schedule snapshots at check-off time.
+- Review a medication change timeline for names, doses, schedules, and usual times.
 - Track remaining quantities and refill dates.
 - Manage optional reminder schedules.
 - Export account data, update profile preferences and passwords, and delete an account.
@@ -32,6 +35,8 @@ No build step or package installation is required.
    - `milestone7_profiles.sql`
    - `milestone11_security.sql`
    - `milestone14_transactional_deletion.sql`
+   - `milestone17_history_snapshots.sql`
+   - `milestone18_change_history.sql`
 3. Set `supabaseUrl` and `supabasePublishableKey` in `config.js`.
 4. Use the browser publishable key only. Never put a service-role or secret key in `config.js`.
 5. Start the local site:
@@ -69,6 +74,9 @@ Deployment guidance is available in [README-MILESTONE-10.md](README-MILESTONE-10
 - [Milestone 13](README-MILESTONE-13.md)
 - [Milestone 14: Account deletion](README-MILESTONE-14.md)
 - [Milestone 15: Searchable history](README-MILESTONE-15.md)
+- [Milestone 16: Full history reports](README-MILESTONE-16.md)
+- [Milestone 17: Historical medication snapshots](README-MILESTONE-17.md)
+- [Milestone 18: Medication change timeline](README-MILESTONE-18.md)
 
 ## Privacy and safety
 
