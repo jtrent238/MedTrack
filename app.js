@@ -60,6 +60,7 @@ function openMedicationEditor(id){
  $("edit-time").value=String(m.usual_time||"").slice(0,5);
  $("edit-quantity").value=m.quantity_remaining??"";$("edit-threshold").value=m.refill_threshold??"";
  $("edit-refill-date").value=m.refill_by||"";
+ $("edit-change-reason").value="";
  $("med-editor-title").textContent=`Edit ${m.name}`;
  msg("med-edit-message","");
  $("med-editor").classList.remove("hidden");
@@ -167,7 +168,8 @@ $("med-edit-form").addEventListener("submit",async e=>{
  const {error}=await supabase.from("medications").update({
   name,dose:$("edit-dose").value.trim()||null,schedule:$("edit-schedule").value.trim()||null,
   usual_time:$("edit-time").value||null,quantity_remaining:quantity,refill_threshold:threshold,
-  refill_by:$("edit-refill-date").value||null
+  refill_by:$("edit-refill-date").value||null,
+  last_change_reason:$("edit-change-reason").value.trim()||null
  }).eq("id",id).eq("user_id",currentUser.id);
  if(error){msg("med-edit-message",error.message,true);return}
  closeMedicationEditor();msg("med-message","Medication updated.");await loadAll();
@@ -376,7 +378,7 @@ async function loadMedicationChangeTimeline(){
  button.disabled=true;status.textContent="Loading saved changes…";results.innerHTML="";
  try{
   let query=supabase.from("medication_change_history")
-   .select("id,medication_id,changed_at,old_name,new_name,old_dose,new_dose,old_schedule,new_schedule,old_usual_time,new_usual_time")
+   .select("id,medication_id,changed_at,old_name,new_name,old_dose,new_dose,old_schedule,new_schedule,old_usual_time,new_usual_time,change_reason")
    .eq("user_id",currentUser.id).order("changed_at",{ascending:false}).limit(500);
   if(medicationId!=="all")query=query.eq("medication_id",medicationId);
   const {data,error}=await query;
@@ -393,7 +395,7 @@ async function loadMedicationChangeTimeline(){
     ["Usual time",row.old_usual_time,row.new_usual_time]
    ].filter(([,before,after])=>before!==after)
     .map(([label,before,after])=>`<li><span class="muted">${label}:</span> ${esc(before||"—")} → ${esc(after||"—")}</li>`).join("");
-   return `<article class="history-report-row"><h4>${esc(row.new_name||row.old_name||"Medication")} <span class="muted">· ${esc(when)}</span></h4><ul>${items||"<li>Medication record updated.</li>"}</ul></article>`;
+   return `<article class="history-report-row"><h4>${esc(row.new_name||row.old_name||"Medication")} <span class="muted">· ${esc(when)}</span></h4><ul>${items||"<li>Medication record updated.</li>"}</ul>${row.change_reason?`<p class="change-reason"><strong>Reason:</strong> ${esc(row.change_reason)}</p>`:""}</article>`;
   }).join("");
  }catch(error){status.textContent=`Could not load timeline: ${error.message}`;}
  finally{button.disabled=false;}
