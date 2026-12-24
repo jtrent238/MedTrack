@@ -51,7 +51,7 @@ function renderMedicationList(){
   const hay=[m.name,m.dose,m.schedule].filter(Boolean).join(" ").toLowerCase();
   return (!query||hay.includes(query))&&(filter==="all"||(filter==="done"&&todayTaken.has(m.id))||(filter==="pending"&&!todayTaken.has(m.id)));
  });
- $("med-list").innerHTML=shown.length?shown.map(m=>`<article class="med-row"><div><h3>${esc(m.name)}</h3><p class="med-details">${esc([m.dose,m.schedule,m.usual_time?`Usual time: ${String(m.usual_time).slice(0,5)}`:""].filter(Boolean).join(" · ")||"No additional details")}</p>${todayTaken.has(m.id)?'<span class="taken">Marked taken today</span>':'<span class="muted">Not marked taken today</span>'}</div><div class="med-actions"><button class="button ${todayTaken.has(m.id)?"secondary":"primary"}" data-action="toggle" data-id="${m.id}">${todayTaken.has(m.id)?"Undo":"Mark taken"}</button><button class="button secondary" data-action="edit" data-id="${m.id}">Edit</button><button class="button secondary" data-action="delete" data-id="${m.id}">Remove</button></div></article>`).join(""):medications.length?'<p class="empty">No medications match these filters.</p>':'<p class="empty">No medications yet.</p>';
+ $("med-list").innerHTML=shown.length?shown.map(m=>`<article class="med-row"><div><h3>${esc(m.name)}</h3><p class="med-details">${esc([m.dose,m.schedule,m.usual_time?`Usual time: ${String(m.usual_time).slice(0,5)}`:""].filter(Boolean).join(" · ")||"No additional details")}</p>${todayTaken.has(m.id)?'<span class="taken">Marked taken today</span>':'<span class="muted">Not marked taken today</span>'}</div><div class="med-actions"><button class="button ${todayTaken.has(m.id)?"secondary":"primary"}" data-action="toggle" data-id="${m.id}">${todayTaken.has(m.id)?"Undo":"Mark taken"}</button><button class="button secondary" data-action="edit" data-id="${m.id}">Edit</button><button class="button secondary" data-action="notes" data-id="${m.id}">Notes</button><button class="button secondary" data-action="delete" data-id="${m.id}">Remove</button></div></article>`).join(""):medications.length?'<p class="empty">No medications match these filters.</p>':'<p class="empty">No medications yet.</p>';
 }
 function openMedicationEditor(id){
  const m=medications.find(x=>x.id===id);if(!m)return;
@@ -67,6 +67,35 @@ function openMedicationEditor(id){
  $("med-editor").scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 function closeMedicationEditor(){editingMedicationId=null;$("med-editor").classList.add("hidden");$("med-edit-form").reset();msg("med-edit-message","")}
+let editingNotesMedicationId=null;
+async function openMedicationNotes(id){
+ const medication=medications.find(m=>m.id===id);if(!medication||!currentUser)return;
+ editingNotesMedicationId=id;
+ $("med-notes-title").textContent=`Notes for ${medication.name}`;
+ $("med-notes-subtitle").textContent="Saved independently from medication details and the medication change timeline.";
+ $("med-notes-text").value="";
+ $("med-notes-text").disabled=true;
+ $("save-med-notes").disabled=true;
+ msg("med-notes-message","Loading notes…");
+ $("med-notes-editor").classList.remove("hidden");
+ $("med-notes-editor").scrollIntoView({behavior:"smooth",block:"nearest"});
+ const {data,error}=await supabase.from("medication_notes").select("notes").eq("medication_id",id).eq("user_id",currentUser.id).maybeSingle();
+ if(editingNotesMedicationId!==id)return;
+ if(error){msg("med-notes-message",error.message,true);return}
+ $("med-notes-text").value=data?.notes||"";
+ $("med-notes-text").disabled=false;
+ $("save-med-notes").disabled=false;
+ msg("med-notes-message",data?"Existing notes loaded.":"No notes saved yet.");
+ $("med-notes-text").focus();
+}
+function closeMedicationNotes(){
+ editingNotesMedicationId=null;
+ $("med-notes-editor").classList.add("hidden");
+ $("med-notes-form").reset();
+ $("med-notes-text").disabled=false;
+ $("save-med-notes").disabled=false;
+ msg("med-notes-message","");
+}
 function refillState(m){const today=localDate();if(m.quantity_remaining!==null&&m.refill_threshold!==null&&Number(m.quantity_remaining)<=Number(m.refill_threshold))return {label:"Low quantity",cls:"status-overdue"};if(m.refill_by&&m.refill_by<=today)return {label:"Refill date reached",cls:"status-overdue"};if(m.refill_by){const diff=Math.ceil((new Date(m.refill_by+"T00:00:00")-new Date(today+"T00:00:00"))/86400000);if(diff<=7)return {label:"Refill coming up",cls:"status-soon"}}return {label:"On your list",cls:"status-neutral"}}
 function renderRefills(){const items=medications.filter(m=>m.quantity_remaining!==null||m.refill_by);const review=items.filter(m=>["status-overdue","status-soon"].includes(refillState(m).cls)).length;$("stat-refills").textContent=review;if(!items.length){$("refill-list").innerHTML='<p class="empty">Add quantity or refill-date details when adding or editing a medication.</p>';return}$("refill-list").innerHTML=items.map(m=>{const st=refillState(m);const meta=[m.quantity_remaining!==null?`Remaining: ${esc(m.quantity_remaining)}`:"",m.refill_threshold!==null?`Alert threshold: ${esc(m.refill_threshold)}`:"",m.refill_by?`Refill by: ${esc(m.refill_by)}`:""].filter(Boolean).join(" · ");return `<article class="refill-row"><div><h3>${esc(m.name)}</h3><p class="refill-meta">${meta}</p></div><span class="status-pill ${st.cls}">${st.label}</span></article>`}).join("")}
 async function loadReminders(){if(!currentUser)return;const {data,error}=await supabase.from("medication_reminders").select("id,medication_id,reminder_time,timezone,enabled").eq("user_id",currentUser.id).order("reminder_time");if(error){$("reminder-list").innerHTML='<p class="empty">Reminder setup is not complete. Apply the Milestone 5 SQL migration.</p>';msg("reminder-message",error.message,true);return}const byId=new Map(medications.map(m=>[m.id,m]));$("reminder-list").innerHTML=data?.length?data.map(r=>`<article class="reminder-row"><div><h3>${esc(byId.get(r.medication_id)?.name||"Medication")}</h3><p class="med-details">${esc(String(r.reminder_time).slice(0,5))} · ${esc(r.timezone)} · ${r.enabled?"Enabled":"Paused"}</p></div><div class="med-actions"><button class="button secondary" data-rem-action="toggle" data-id="${r.id}" data-enabled="${r.enabled}">${r.enabled?"Pause":"Enable"}</button><button class="button secondary" data-rem-action="delete" data-id="${r.id}">Delete</button></div></article>`).join(""):'<p class="empty">No reminder schedules yet.</p>'}
@@ -113,7 +142,7 @@ $("prev-month").onclick=async()=>{calendarMonth=new Date(calendarMonth.getFullYe
 $("next-month").onclick=async()=>{calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1);await loadHistoryAndStats()};
 $("refresh").onclick=loadAll;
 $("med-form").addEventListener("submit",async e=>{e.preventDefault();const p={user_id:currentUser.id,name:$("med-name").value.trim(),dose:$("med-dose").value.trim()||null,schedule:$("med-schedule").value.trim()||null,usual_time:$("med-time").value||null,quantity_remaining:$("med-quantity").value===""?null:Number($("med-quantity").value),refill_threshold:$("med-threshold").value===""?null:Number($("med-threshold").value),refill_by:$("med-refill-date").value||null};const {error}=await supabase.from("medications").insert(p);if(error)msg("med-message",error.message,true);else{e.target.reset();msg("med-message","Medication added.");await loadAll()}});
-$("med-list").addEventListener("click",async e=>{const b=e.target.closest("button[data-action]");if(!b)return;const id=b.dataset.id;let error=null;if(b.dataset.action==="toggle"){const {data:x,error:re}=await supabase.from("medication_logs").select("id").eq("medication_id",id).eq("user_id",currentUser.id).eq("taken_on",localDate()).maybeSingle();error=re;if(!error&&x)({error}=await supabase.from("medication_logs").delete().eq("id",x.id).eq("user_id",currentUser.id));else if(!error)({error}=await supabase.from("medication_logs").insert({medication_id:id,user_id:currentUser.id,taken_on:localDate(),medication_name_snapshot:medications.find(m=>m.id===id)?.name||null,dose_snapshot:medications.find(m=>m.id===id)?.dose||null,schedule_snapshot:medications.find(m=>m.id===id)?.schedule||null}))}else if(b.dataset.action==="delete"){if(!confirm("Remove this medication and its history and reminders?"))return;({error}=await supabase.from("medications").delete().eq("id",id).eq("user_id",currentUser.id))}else if(b.dataset.action==="edit"){openMedicationEditor(id);return}if(error)msg("med-message",error.message,true);else{msg("med-message","Updated.");await loadAll()}});
+$("med-list").addEventListener("click",async e=>{const b=e.target.closest("button[data-action]");if(!b)return;const id=b.dataset.id;let error=null;if(b.dataset.action==="toggle"){const {data:x,error:re}=await supabase.from("medication_logs").select("id").eq("medication_id",id).eq("user_id",currentUser.id).eq("taken_on",localDate()).maybeSingle();error=re;if(!error&&x)({error}=await supabase.from("medication_logs").delete().eq("id",x.id).eq("user_id",currentUser.id));else if(!error)({error}=await supabase.from("medication_logs").insert({medication_id:id,user_id:currentUser.id,taken_on:localDate(),medication_name_snapshot:medications.find(m=>m.id===id)?.name||null,dose_snapshot:medications.find(m=>m.id===id)?.dose||null,schedule_snapshot:medications.find(m=>m.id===id)?.schedule||null}))}else if(b.dataset.action==="delete"){if(!confirm("Remove this medication and its history and reminders?"))return;({error}=await supabase.from("medications").delete().eq("id",id).eq("user_id",currentUser.id))}else if(b.dataset.action==="edit"){openMedicationEditor(id);return}else if(b.dataset.action==="notes"){await openMedicationNotes(id);return}if(error)msg("med-message",error.message,true);else{msg("med-message","Updated.");await loadAll()}});
 $("reminder-form").addEventListener("submit",async e=>{e.preventDefault();const medication_id=$("reminder-medication").value,reminder_time=$("reminder-time").value,timezone=$("reminder-timezone").value;if(!medication_id){msg("reminder-message","Choose a medication.",true);return}const {error}=await supabase.from("medication_reminders").insert({user_id:currentUser.id,medication_id,reminder_time,timezone});if(error)msg("reminder-message",error.message,true);else{msg("reminder-message","Reminder schedule added.");e.target.reset();await loadReminders()}});
 $("reminder-list").addEventListener("click",async e=>{const b=e.target.closest("button[data-rem-action]");if(!b)return;let error=null;if(b.dataset.remAction==="toggle")({error}=await supabase.from("medication_reminders").update({enabled:b.dataset.enabled!=="true"}).eq("id",b.dataset.id).eq("user_id",currentUser.id));else if(b.dataset.remAction==="delete")({error}=await supabase.from("medication_reminders").delete().eq("id",b.dataset.id).eq("user_id",currentUser.id));if(error)msg("reminder-message",error.message,true);else await loadReminders()});
 
@@ -402,3 +431,21 @@ async function loadMedicationChangeTimeline(){
 }
 $("load-change-history").addEventListener("click",loadMedicationChangeTimeline);
 $("change-history-medication").addEventListener("change",()=>{ $("change-history-results").innerHTML=""; $("change-history-status").textContent="Selection changed. Load the timeline to refresh."; });
+
+$("med-notes-form").addEventListener("submit",async e=>{
+ e.preventDefault();
+ if(!currentUser||!editingNotesMedicationId)return;
+ const id=editingNotesMedicationId;
+ const notes=$("med-notes-text").value.trim();
+ $("save-med-notes").disabled=true;
+ msg("med-notes-message","Saving…");
+ const {error}=await supabase.from("medication_notes").upsert(
+  {user_id:currentUser.id,medication_id:id,notes},
+  {onConflict:"medication_id"}
+ );
+ $("save-med-notes").disabled=false;
+ if(error){msg("med-notes-message",error.message,true);return}
+ msg("med-notes-message","Notes saved.");
+});
+$("cancel-med-notes").addEventListener("click",closeMedicationNotes);
+

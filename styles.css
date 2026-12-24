@@ -241,3 +241,21 @@ button, a {
 .history-report-list li{display:flex;justify-content:space-between;gap:1rem;padding:.65rem .8rem;border:1px solid var(--border,#ddd);border-radius:.65rem}
 .history-report .button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:640px){.history-report-list li{align-items:flex-start;flex-direction:column;gap:.15rem}}
+
+/* Milestone 20: independent per-medication notes */
+.med-notes-editor {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border, #ddd);
+  border-radius: .75rem;
+}
+.med-notes-editor h3 { margin: 0; }
+.med-notes-form { display: grid; gap: .6rem; }
+.med-notes-form textarea {
+  width: 100%;
+  min-height: 8rem;
+  resize: vertical;
+}
+.med-notes-form .muted { margin: 0; font-size: .875rem; }
+.med-notes-editor .med-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.med-notes-editor button:disabled { opacity: .6; cursor: wait; }
