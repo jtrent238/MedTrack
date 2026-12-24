@@ -37,6 +37,8 @@ No build step or package installation is required.
    - `milestone14_transactional_deletion.sql`
    - `milestone17_history_snapshots.sql`
    - `milestone18_change_history.sql`
+
+   Milestone 16 (full history reports) does not require a new migration.
 3. Set `supabaseUrl` and `supabasePublishableKey` in `config.js`.
 4. Use the browser publishable key only. Never put a service-role or secret key in `config.js`.
 5. Start the local site:
