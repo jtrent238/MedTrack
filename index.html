@@ -129,6 +129,15 @@
         <label for="med-notes-text">Notes</label>
         <textarea id="med-notes-text" rows="5" maxlength="5000" placeholder="Add personal notes, questions to ask, or details to discuss with your care team."></textarea>
         <p class="muted">Up to 5,000 characters. Notes are not medical advice or a substitute for your clinician's instructions.</p>
+        <div class="note-attachments">
+          <h4>Attachments</h4>
+          <p class="muted">Private files for this medication. PDF, PNG, JPEG, or TXT; maximum 5 MB per file.</p>
+          <label for="med-note-file">Choose a file</label>
+          <input id="med-note-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain">
+          <button id="upload-med-note-file" class="button secondary" type="button">Upload attachment</button>
+          <p id="med-note-attachments-status" class="message" aria-live="polite"></p>
+          <div id="med-note-attachments-list" class="note-attachments-list"></div>
+        </div>
         <div class="med-actions">
           <button id="save-med-notes" class="button primary" type="submit">Save notes</button>
           <button id="cancel-med-notes" class="button secondary" type="button">Cancel</button>

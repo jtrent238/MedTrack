@@ -288,3 +288,14 @@ button, a {
 .note-category { display:inline-block; margin:.25rem 0; padding:.12rem .5rem; border:1px solid var(--border,#ddd); border-radius:999px; font-size:.8rem; }
 .note-pin-badge { font-size:.75rem; font-weight:600; padding:.15rem .5rem; border-radius:999px; background:var(--surface-alt,#eef2f7); }
 @media(max-width:640px) { .notes-overview-filters { grid-template-columns:1fr; } }
+
+
+/* Milestone 23: private note attachments */
+.note-attachments { margin-top:.75rem; padding:1rem; border:1px solid var(--border,#ddd); border-radius:.65rem; display:grid; gap:.55rem; }
+.note-attachments h4,.note-attachments p { margin:0; }
+.note-attachments input[type=file] { max-width:100%; min-height:42px; }
+.note-attachments-list { display:grid; gap:.5rem; }
+.note-attachment-row { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:.65rem 0; border-top:1px solid var(--border,#ddd); }
+.note-attachment-row > div:first-child { min-width:0; display:grid; gap:.2rem; overflow-wrap:anywhere; }
+.note-attachment-row .muted { font-size:.82rem; }
+@media(max-width:640px) { .note-attachment-row { align-items:flex-start; flex-direction:column; } }

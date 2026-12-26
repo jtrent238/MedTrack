@@ -90,7 +90,73 @@ async function openMedicationNotes(id){
  $("save-med-notes").disabled=false;
  msg("med-notes-message",data?"Existing notes loaded.":"No notes saved yet.");
  $("med-notes-text").focus();
+ await loadMedicationNoteAttachments(id);
 }
+
+const NOTE_ATTACHMENT_BUCKET="medication-note-attachments";
+const NOTE_ATTACHMENT_MAX_BYTES=5*1024*1024;
+const NOTE_ATTACHMENT_TYPES=new Set(["application/pdf","image/png","image/jpeg","text/plain"]);
+function safeAttachmentName(name){
+ return String(name||"attachment").normalize("NFKC").replace(/[^a-zA-Z0-9._-]+/g,"_").replace(/^\.+/,"").slice(-100)||"attachment";
+}
+async function loadMedicationNoteAttachments(medicationId){
+ const list=$("med-note-attachments-list"),status=$("med-note-attachments-status");
+ list.innerHTML="";status.textContent="Loading attachments…";
+ const {data,error}=await supabase.from("medication_note_attachments")
+  .select("id,file_name,mime_type,file_size,created_at,storage_path")
+  .eq("user_id",currentUser.id).eq("medication_id",medicationId).order("created_at",{ascending:false});
+ if(editingNotesMedicationId!==medicationId)return;
+ if(error){status.textContent=`Could not load attachments: ${error.message}`;return}
+ const rows=data||[];
+ status.textContent=rows.length?`${rows.length} attachment${rows.length===1?"":"s"}.`:"No attachments yet.";
+ list.innerHTML=rows.map(row=>`<article class="note-attachment-row">
+  <div><strong>${esc(row.file_name)}</strong><span class="muted">${esc((Number(row.file_size)/1024).toFixed(1))} KB · ${esc(formatNoteTimestamp(row.created_at))}</span></div>
+  <div class="med-actions"><button class="button secondary" type="button" data-download-note-attachment="${esc(row.id)}">Download</button><button class="button secondary" type="button" data-delete-note-attachment="${esc(row.id)}">Delete</button></div>
+ </article>`).join("");
+}
+async function uploadMedicationNoteAttachment(){
+ const id=editingNotesMedicationId,file=$("med-note-file").files?.[0];
+ if(!id||!currentUser)return;
+ if(!file){msg("med-note-attachments-status","Choose a file first.",true);return}
+ if(file.size>NOTE_ATTACHMENT_MAX_BYTES){msg("med-note-attachments-status","This file exceeds the 5 MB limit.",true);return}
+ if(!NOTE_ATTACHMENT_TYPES.has(file.type)){msg("med-note-attachments-status","Only PDF, PNG, JPEG, and plain-text files are allowed.",true);return}
+ const button=$("upload-med-note-file");button.disabled=true;msg("med-note-attachments-status","Uploading…");
+ const path=`${currentUser.id}/${id}/${crypto.randomUUID()}_${safeAttachmentName(file.name)}`;
+ try{
+  const {error:uploadError}=await supabase.storage.from(NOTE_ATTACHMENT_BUCKET).upload(path,file,{upsert:false,contentType:file.type});
+  if(uploadError)throw uploadError;
+  const {error:metaError}=await supabase.from("medication_note_attachments").insert({
+   user_id:currentUser.id,medication_id:id,storage_path:path,file_name:file.name.slice(0,255),
+   mime_type:file.type,file_size:file.size
+  });
+  if(metaError){await supabase.storage.from(NOTE_ATTACHMENT_BUCKET).remove([path]);throw metaError}
+  $("med-note-file").value="";
+  msg("med-note-attachments-status","Attachment uploaded.");
+  await loadMedicationNoteAttachments(id);
+ }catch(error){msg("med-note-attachments-status",`Upload failed: ${error.message}`,true)}
+ finally{button.disabled=false}
+}
+async function downloadMedicationNoteAttachment(attachmentId){
+ const {data:row,error:lookupError}=await supabase.from("medication_note_attachments")
+  .select("storage_path,file_name").eq("id",attachmentId).eq("user_id",currentUser.id).maybeSingle();
+ if(lookupError||!row){msg("med-note-attachments-status",lookupError?.message||"Attachment not found.",true);return}
+ const {data,error}=await supabase.storage.from(NOTE_ATTACHMENT_BUCKET).download(row.storage_path);
+ if(error){msg("med-note-attachments-status",`Download failed: ${error.message}`,true);return}
+ const url=URL.createObjectURL(data),a=document.createElement("a");a.href=url;a.download=row.file_name;
+ document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+}
+async function deleteMedicationNoteAttachment(attachmentId){
+ if(!confirm("Delete this attachment permanently?"))return;
+ const {data:row,error:lookupError}=await supabase.from("medication_note_attachments")
+  .select("id,storage_path").eq("id",attachmentId).eq("user_id",currentUser.id).maybeSingle();
+ if(lookupError||!row){msg("med-note-attachments-status",lookupError?.message||"Attachment not found.",true);return}
+ const {error:storageError}=await supabase.storage.from(NOTE_ATTACHMENT_BUCKET).remove([row.storage_path]);
+ if(storageError){msg("med-note-attachments-status",`File deletion failed: ${storageError.message}`,true);return}
+ const {error}=await supabase.from("medication_note_attachments").delete().eq("id",attachmentId).eq("user_id",currentUser.id);
+ if(error){msg("med-note-attachments-status",`File removed, but metadata cleanup failed: ${error.message}`,true);return}
+ await loadMedicationNoteAttachments(editingNotesMedicationId);
+}
+
 function closeMedicationNotes(){
  editingNotesMedicationId=null;
  $("med-notes-editor").classList.add("hidden");
@@ -185,7 +251,11 @@ $("prev-month").onclick=async()=>{calendarMonth=new Date(calendarMonth.getFullYe
 $("next-month").onclick=async()=>{calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1);await loadHistoryAndStats()};
 $("refresh").onclick=loadAll;
 $("med-form").addEventListener("submit",async e=>{e.preventDefault();const p={user_id:currentUser.id,name:$("med-name").value.trim(),dose:$("med-dose").value.trim()||null,schedule:$("med-schedule").value.trim()||null,usual_time:$("med-time").value||null,quantity_remaining:$("med-quantity").value===""?null:Number($("med-quantity").value),refill_threshold:$("med-threshold").value===""?null:Number($("med-threshold").value),refill_by:$("med-refill-date").value||null};const {error}=await supabase.from("medications").insert(p);if(error)msg("med-message",error.message,true);else{e.target.reset();msg("med-message","Medication added.");await loadAll()}});
-$("med-list").addEventListener("click",async e=>{const b=e.target.closest("button[data-action]");if(!b)return;const id=b.dataset.id;let error=null;if(b.dataset.action==="toggle"){const {data:x,error:re}=await supabase.from("medication_logs").select("id").eq("medication_id",id).eq("user_id",currentUser.id).eq("taken_on",localDate()).maybeSingle();error=re;if(!error&&x)({error}=await supabase.from("medication_logs").delete().eq("id",x.id).eq("user_id",currentUser.id));else if(!error)({error}=await supabase.from("medication_logs").insert({medication_id:id,user_id:currentUser.id,taken_on:localDate(),medication_name_snapshot:medications.find(m=>m.id===id)?.name||null,dose_snapshot:medications.find(m=>m.id===id)?.dose||null,schedule_snapshot:medications.find(m=>m.id===id)?.schedule||null}))}else if(b.dataset.action==="delete"){if(!confirm("Remove this medication and its history and reminders?"))return;({error}=await supabase.from("medications").delete().eq("id",id).eq("user_id",currentUser.id))}else if(b.dataset.action==="edit"){openMedicationEditor(id);return}else if(b.dataset.action==="notes"){await openMedicationNotes(id);return}if(error)msg("med-message",error.message,true);else{msg("med-message","Updated.");await loadAll()}});
+$("med-list").addEventListener("click",async e=>{const b=e.target.closest("button[data-action]");if(!b)return;const id=b.dataset.id;let error=null;if(b.dataset.action==="toggle"){const {data:x,error:re}=await supabase.from("medication_logs").select("id").eq("medication_id",id).eq("user_id",currentUser.id).eq("taken_on",localDate()).maybeSingle();error=re;if(!error&&x)({error}=await supabase.from("medication_logs").delete().eq("id",x.id).eq("user_id",currentUser.id));else if(!error)({error}=await supabase.from("medication_logs").insert({medication_id:id,user_id:currentUser.id,taken_on:localDate(),medication_name_snapshot:medications.find(m=>m.id===id)?.name||null,dose_snapshot:medications.find(m=>m.id===id)?.dose||null,schedule_snapshot:medications.find(m=>m.id===id)?.schedule||null}))}else if(b.dataset.action==="delete"){if(!confirm("Remove this medication, its history, reminders, notes, and attachments?"))return;
+ const {data:attachments,error:attachmentLookupError}=await supabase.from("medication_note_attachments").select("id,storage_path").eq("medication_id",id).eq("user_id",currentUser.id);
+ if(attachmentLookupError){msg("med-message",attachmentLookupError.message,true);return}
+ if(attachments?.length){const {error:storageError}=await supabase.storage.from(NOTE_ATTACHMENT_BUCKET).remove(attachments.map(x=>x.storage_path));if(storageError){msg("med-message",`Could not remove attachments; medication was not deleted: ${storageError.message}`,true);return}}
+ ({error}=await supabase.from("medications").delete().eq("id",id).eq("user_id",currentUser.id))}else if(b.dataset.action==="edit"){openMedicationEditor(id);return}else if(b.dataset.action==="notes"){await openMedicationNotes(id);return}if(error)msg("med-message",error.message,true);else{msg("med-message","Updated.");await loadAll()}});
 $("reminder-form").addEventListener("submit",async e=>{e.preventDefault();const medication_id=$("reminder-medication").value,reminder_time=$("reminder-time").value,timezone=$("reminder-timezone").value;if(!medication_id){msg("reminder-message","Choose a medication.",true);return}const {error}=await supabase.from("medication_reminders").insert({user_id:currentUser.id,medication_id,reminder_time,timezone});if(error)msg("reminder-message",error.message,true);else{msg("reminder-message","Reminder schedule added.");e.target.reset();await loadReminders()}});
 $("reminder-list").addEventListener("click",async e=>{const b=e.target.closest("button[data-rem-action]");if(!b)return;let error=null;if(b.dataset.remAction==="toggle")({error}=await supabase.from("medication_reminders").update({enabled:b.dataset.enabled!=="true"}).eq("id",b.dataset.id).eq("user_id",currentUser.id));else if(b.dataset.remAction==="delete")({error}=await supabase.from("medication_reminders").delete().eq("id",b.dataset.id).eq("user_id",currentUser.id));if(error)msg("reminder-message",error.message,true);else await loadReminders()});
 
@@ -494,6 +564,13 @@ $("med-notes-form").addEventListener("submit",async e=>{
  await loadMedicationNotesOverview();
 });
 $("cancel-med-notes").addEventListener("click",closeMedicationNotes);
+$("upload-med-note-file").addEventListener("click",uploadMedicationNoteAttachment);
+$("med-note-attachments-list").addEventListener("click",async e=>{
+ const download=e.target.closest("button[data-download-note-attachment]");
+ const remove=e.target.closest("button[data-delete-note-attachment]");
+ if(download)await downloadMedicationNoteAttachment(download.dataset.downloadNoteAttachment);
+ if(remove)await deleteMedicationNoteAttachment(remove.dataset.deleteNoteAttachment);
+});
 $("refresh-medication-notes").addEventListener("click",loadMedicationNotesOverview);
 $("medication-notes-search").addEventListener("input",renderMedicationNotesOverview);\n$("medication-notes-category-filter").addEventListener("change",renderMedicationNotesOverview);
 $("medication-notes-overview-results").addEventListener("click",async e=>{
