@@ -80,10 +80,12 @@ async function openMedicationNotes(id){
  msg("med-notes-message","Loading notes…");
  $("med-notes-editor").classList.remove("hidden");
  $("med-notes-editor").scrollIntoView({behavior:"smooth",block:"nearest"});
- const {data,error}=await supabase.from("medication_notes").select("notes").eq("medication_id",id).eq("user_id",currentUser.id).maybeSingle();
+ const {data,error}=await supabase.from("medication_notes").select("notes,category,is_pinned").eq("medication_id",id).eq("user_id",currentUser.id).maybeSingle();
  if(editingNotesMedicationId!==id)return;
  if(error){msg("med-notes-message",error.message,true);return}
  $("med-notes-text").value=data?.notes||"";
+ $("med-notes-category").value=data?.category||"General";
+ $("med-notes-pinned").checked=Boolean(data?.is_pinned);
  $("med-notes-text").disabled=false;
  $("save-med-notes").disabled=false;
  msg("med-notes-message",data?"Existing notes loaded.":"No notes saved yet.");
@@ -106,29 +108,32 @@ function formatNoteTimestamp(value){
 }
 function renderMedicationNotesOverview(){
  const query=($("medication-notes-search")?.value||"").trim().toLowerCase();
+ const category=$("medication-notes-category-filter")?.value||"all";
  const matches=medicationNotesCache.filter(note=>{
   const medication=medications.find(m=>m.id===note.medication_id);
-  const hay=[medication?.name,note.notes].filter(Boolean).join(" ").toLowerCase();
-  return !query||hay.includes(query);
- });
- $("medication-notes-overview-status").textContent=query
-  ? `${matches.length} of ${medicationNotesCache.length} notes match your search.`
-  : `${medicationNotesCache.length} saved ${medicationNotesCache.length===1?"note":"notes"}.`;
+  const hay=[medication?.name,note.notes,note.category].filter(Boolean).join(" ").toLowerCase();
+  return (!query||hay.includes(query))&&(category==="all"||(note.category||"General")===category);
+ }).sort((a,b)=>Number(Boolean(b.is_pinned))-Number(Boolean(a.is_pinned))||
+  new Date(b.updated_at||0)-new Date(a.updated_at||0));
+ $("medication-notes-overview-status").textContent=query||category!=="all"
+  ? `${matches.length} of ${medicationNotesCache.length} notes match your filters.`
+  : `${matches.length} saved ${matches.length===1?"note":"notes"}; pinned notes appear first.`;
  $("medication-notes-overview-results").innerHTML=matches.length?matches.map(note=>{
   const medication=medications.find(m=>m.id===note.medication_id);
   const preview=(note.notes||"").replace(/\\s+/g," ").trim();
   return `<article class="note-overview-row">
-   <div class="note-overview-copy"><h3>${esc(medication?.name||"Medication no longer listed")}</h3>
+   <div class="note-overview-copy"><div class="note-overview-title"><h3>${esc(medication?.name||"Medication no longer listed")}</h3>${note.is_pinned?'<span class="note-pin-badge">Pinned</span>':""}</div>
+   <p class="note-category">${esc(note.category||"General")}</p>
    <p>${esc(preview||"Empty note")}</p><span class="muted">Updated ${esc(formatNoteTimestamp(note.updated_at))}</span></div>
    ${medication?`<button class="button secondary" type="button" data-open-medication-note="${esc(note.medication_id)}">Open note</button>`:""}
   </article>`;
- }).join(""):'<p class="empty">No saved notes match this search.</p>';
+ }).join(""):'<p class="empty">No saved notes match these filters.</p>';
 }
 async function loadMedicationNotesOverview(){
  if(!currentUser)return;
  $("medication-notes-overview-status").textContent="Loading notes…";
  const {data,error}=await supabase.from("medication_notes")
-  .select("id,medication_id,notes,updated_at")
+  .select("id,medication_id,notes,category,is_pinned,updated_at")
   .eq("user_id",currentUser.id).order("updated_at",{ascending:false}).limit(500);
  if(error){$("medication-notes-overview-status").textContent=error.message;return}
  medicationNotesCache=data||[];
@@ -478,7 +483,9 @@ $("med-notes-form").addEventListener("submit",async e=>{
  $("save-med-notes").disabled=true;
  msg("med-notes-message","Saving…");
  const {error}=await supabase.from("medication_notes").upsert(
-  {user_id:currentUser.id,medication_id:id,notes},
+  {user_id:currentUser.id,medication_id:id,notes,
+   category:$("med-notes-category").value,
+   is_pinned:$("med-notes-pinned").checked},
   {onConflict:"medication_id"}
  );
  $("save-med-notes").disabled=false;
@@ -488,7 +495,7 @@ $("med-notes-form").addEventListener("submit",async e=>{
 });
 $("cancel-med-notes").addEventListener("click",closeMedicationNotes);
 $("refresh-medication-notes").addEventListener("click",loadMedicationNotesOverview);
-$("medication-notes-search").addEventListener("input",renderMedicationNotesOverview);
+$("medication-notes-search").addEventListener("input",renderMedicationNotesOverview);\n$("medication-notes-category-filter").addEventListener("change",renderMedicationNotesOverview);
 $("medication-notes-overview-results").addEventListener("click",async e=>{
  const b=e.target.closest("button[data-open-medication-note]");
  if(b)await openMedicationNotes(b.dataset.openMedicationNote);

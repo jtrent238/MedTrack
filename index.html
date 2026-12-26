@@ -117,6 +117,15 @@
     <div id="med-notes-editor" class="med-notes-editor hidden" aria-labelledby="med-notes-title">
       <div class="section-heading"><div><h3 id="med-notes-title">Medication notes</h3><p id="med-notes-subtitle" class="muted">Private notes saved separately from medication details.</p></div></div>
       <form id="med-notes-form" class="med-notes-form">
+        <label for="med-notes-category">Category</label>
+        <select id="med-notes-category">
+          <option value="General">General</option>
+          <option value="Questions">Questions</option>
+          <option value="Side effects">Side effects</option>
+          <option value="Appointments">Appointments</option>
+          <option value="Refills">Refills</option>
+        </select>
+        <label class="notes-pin-control"><input id="med-notes-pinned" type="checkbox"> Pin this note</label>
         <label for="med-notes-text">Notes</label>
         <textarea id="med-notes-text" rows="5" maxlength="5000" placeholder="Add personal notes, questions to ask, or details to discuss with your care team."></textarea>
         <p class="muted">Up to 5,000 characters. Notes are not medical advice or a substitute for your clinician's instructions.</p>
@@ -133,9 +142,21 @@
     <div class="section-heading"><div><h2>All medication notes</h2><p class="muted">Search saved notes and see when each note was last updated.</p></div>
       <button id="refresh-medication-notes" class="button secondary" type="button">Refresh notes</button>
     </div>
-    <label class="notes-search-label" for="medication-notes-search">Search notes
-      <input id="medication-notes-search" type="search" placeholder="Search notes or medication name">
-    </label>
+    <div class="notes-overview-filters">
+      <label class="notes-search-label" for="medication-notes-search">Search notes
+        <input id="medication-notes-search" type="search" placeholder="Search notes or medication name">
+      </label>
+      <label class="notes-category-filter" for="medication-notes-category-filter">Category
+        <select id="medication-notes-category-filter">
+          <option value="all">All categories</option>
+          <option value="General">General</option>
+          <option value="Questions">Questions</option>
+          <option value="Side effects">Side effects</option>
+          <option value="Appointments">Appointments</option>
+          <option value="Refills">Refills</option>
+        </select>
+      </label>
+    </div>
     <p id="medication-notes-overview-status" class="history-summary muted" aria-live="polite">Load your saved notes to get started.</p>
     <div id="medication-notes-overview-results"></div>
   </section>

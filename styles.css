@@ -275,3 +275,16 @@ button, a {
  .note-overview-row { align-items:flex-start; flex-direction:column; }
  .note-overview-row .button { width:100%; }
 }
+
+/* Milestone 22: note categories and pinned notes */
+.med-notes-form select { min-height:42px; width:100%; }
+.notes-pin-control { display:flex; align-items:center; gap:.55rem; }
+.notes-pin-control input { width:18px; height:18px; }
+.notes-overview-filters { display:grid; grid-template-columns:minmax(220px,2fr) minmax(160px,1fr); gap:12px; align-items:end; }
+.notes-category-filter { display:grid; gap:6px; }
+.notes-category-filter select { min-height:42px; }
+.note-overview-title { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
+.note-overview-title h3 { margin:0; }
+.note-category { display:inline-block; margin:.25rem 0; padding:.12rem .5rem; border:1px solid var(--border,#ddd); border-radius:999px; font-size:.8rem; }
+.note-pin-badge { font-size:.75rem; font-weight:600; padding:.15rem .5rem; border-radius:999px; background:var(--surface-alt,#eef2f7); }
+@media(max-width:640px) { .notes-overview-filters { grid-template-columns:1fr; } }
