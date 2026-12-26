@@ -259,3 +259,19 @@ button, a {
 .med-notes-form .muted { margin: 0; font-size: .875rem; }
 .med-notes-editor .med-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .med-notes-editor button:disabled { opacity: .6; cursor: wait; }
+
+/* Milestone 21: searchable notes index and update timestamps */
+.notes-search-label { display:grid; gap:6px; max-width:34rem; margin:.75rem 0; }
+.notes-search-label input { min-height:42px; }
+.note-overview-row {
+ display:flex; align-items:center; justify-content:space-between; gap:1rem;
+ padding:.85rem 0; border-bottom:1px solid var(--border,#ddd);
+}
+.note-overview-copy { min-width:0; }
+.note-overview-copy h3 { margin:0 0 .25rem; }
+.note-overview-copy p { margin:.25rem 0; overflow-wrap:anywhere; }
+.note-overview-copy .muted { font-size:.85rem; }
+@media(max-width:640px) {
+ .note-overview-row { align-items:flex-start; flex-direction:column; }
+ .note-overview-row .button { width:100%; }
+}

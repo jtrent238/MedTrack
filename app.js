@@ -44,6 +44,7 @@ async function loadMeds(){
  }
  $("stat-med-count").textContent=medications.length;
  renderMedicationList();
+ await loadMedicationNotesOverview();
 }
 function renderMedicationList(){
  const query=($("med-search")?.value||"").trim().toLowerCase(),filter=$("med-filter")?.value||"all";
@@ -95,6 +96,43 @@ function closeMedicationNotes(){
  $("med-notes-text").disabled=false;
  $("save-med-notes").disabled=false;
  msg("med-notes-message","");
+}
+let medicationNotesCache=[];
+function formatNoteTimestamp(value){
+ if(!value)return "Update time unavailable";
+ const date=new Date(value);
+ if(Number.isNaN(date.getTime()))return "Update time unavailable";
+ return date.toLocaleString([], {dateStyle:"medium",timeStyle:"short"});
+}
+function renderMedicationNotesOverview(){
+ const query=($("medication-notes-search")?.value||"").trim().toLowerCase();
+ const matches=medicationNotesCache.filter(note=>{
+  const medication=medications.find(m=>m.id===note.medication_id);
+  const hay=[medication?.name,note.notes].filter(Boolean).join(" ").toLowerCase();
+  return !query||hay.includes(query);
+ });
+ $("medication-notes-overview-status").textContent=query
+  ? `${matches.length} of ${medicationNotesCache.length} notes match your search.`
+  : `${medicationNotesCache.length} saved ${medicationNotesCache.length===1?"note":"notes"}.`;
+ $("medication-notes-overview-results").innerHTML=matches.length?matches.map(note=>{
+  const medication=medications.find(m=>m.id===note.medication_id);
+  const preview=(note.notes||"").replace(/\\s+/g," ").trim();
+  return `<article class="note-overview-row">
+   <div class="note-overview-copy"><h3>${esc(medication?.name||"Medication no longer listed")}</h3>
+   <p>${esc(preview||"Empty note")}</p><span class="muted">Updated ${esc(formatNoteTimestamp(note.updated_at))}</span></div>
+   ${medication?`<button class="button secondary" type="button" data-open-medication-note="${esc(note.medication_id)}">Open note</button>`:""}
+  </article>`;
+ }).join(""):'<p class="empty">No saved notes match this search.</p>';
+}
+async function loadMedicationNotesOverview(){
+ if(!currentUser)return;
+ $("medication-notes-overview-status").textContent="Loading notes…";
+ const {data,error}=await supabase.from("medication_notes")
+  .select("id,medication_id,notes,updated_at")
+  .eq("user_id",currentUser.id).order("updated_at",{ascending:false}).limit(500);
+ if(error){$("medication-notes-overview-status").textContent=error.message;return}
+ medicationNotesCache=data||[];
+ renderMedicationNotesOverview();
 }
 function refillState(m){const today=localDate();if(m.quantity_remaining!==null&&m.refill_threshold!==null&&Number(m.quantity_remaining)<=Number(m.refill_threshold))return {label:"Low quantity",cls:"status-overdue"};if(m.refill_by&&m.refill_by<=today)return {label:"Refill date reached",cls:"status-overdue"};if(m.refill_by){const diff=Math.ceil((new Date(m.refill_by+"T00:00:00")-new Date(today+"T00:00:00"))/86400000);if(diff<=7)return {label:"Refill coming up",cls:"status-soon"}}return {label:"On your list",cls:"status-neutral"}}
 function renderRefills(){const items=medications.filter(m=>m.quantity_remaining!==null||m.refill_by);const review=items.filter(m=>["status-overdue","status-soon"].includes(refillState(m).cls)).length;$("stat-refills").textContent=review;if(!items.length){$("refill-list").innerHTML='<p class="empty">Add quantity or refill-date details when adding or editing a medication.</p>';return}$("refill-list").innerHTML=items.map(m=>{const st=refillState(m);const meta=[m.quantity_remaining!==null?`Remaining: ${esc(m.quantity_remaining)}`:"",m.refill_threshold!==null?`Alert threshold: ${esc(m.refill_threshold)}`:"",m.refill_by?`Refill by: ${esc(m.refill_by)}`:""].filter(Boolean).join(" · ");return `<article class="refill-row"><div><h3>${esc(m.name)}</h3><p class="refill-meta">${meta}</p></div><span class="status-pill ${st.cls}">${st.label}</span></article>`}).join("")}
@@ -446,6 +484,13 @@ $("med-notes-form").addEventListener("submit",async e=>{
  $("save-med-notes").disabled=false;
  if(error){msg("med-notes-message",error.message,true);return}
  msg("med-notes-message","Notes saved.");
+ await loadMedicationNotesOverview();
 });
 $("cancel-med-notes").addEventListener("click",closeMedicationNotes);
+$("refresh-medication-notes").addEventListener("click",loadMedicationNotesOverview);
+$("medication-notes-search").addEventListener("input",renderMedicationNotesOverview);
+$("medication-notes-overview-results").addEventListener("click",async e=>{
+ const b=e.target.closest("button[data-open-medication-note]");
+ if(b)await openMedicationNotes(b.dataset.openMedicationNote);
+});
 

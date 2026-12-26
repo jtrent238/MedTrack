@@ -129,6 +129,17 @@
     </div>
   </section>
 
+  <section id="medication-notes-overview" class="panel">
+    <div class="section-heading"><div><h2>All medication notes</h2><p class="muted">Search saved notes and see when each note was last updated.</p></div>
+      <button id="refresh-medication-notes" class="button secondary" type="button">Refresh notes</button>
+    </div>
+    <label class="notes-search-label" for="medication-notes-search">Search notes
+      <input id="medication-notes-search" type="search" placeholder="Search notes or medication name">
+    </label>
+    <p id="medication-notes-overview-status" class="history-summary muted" aria-live="polite">Load your saved notes to get started.</p>
+    <div id="medication-notes-overview-results"></div>
+  </section>
+
   <section id="change-history" class="panel">
     <div class="section-heading"><div><h2>Medication change timeline</h2><p class="muted">Review saved changes to medication names, doses, schedules, and usual times.</p></div></div>
     <div class="history-tools">
