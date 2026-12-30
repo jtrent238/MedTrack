@@ -8,7 +8,7 @@ function msg(id,text,error=false){const e=$(id);e.textContent=text;e.classList.t
 function dateLabel(s){return new Date(`${s}T12:00:00`).toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"})}
 function setMode(m){$("show-login").classList.toggle("active",m==="login");$("show-signup").classList.toggle("active",m==="signup");$("auth-title").textContent=m==="login"?"Welcome back":"Create your account";$("auth-description").textContent=m==="login"?"Sign in to view your private medication list.":"Create an account to keep your list private to you.";$("auth-submit").textContent=m==="login"?"Sign in":"Create account";$("auth-form").dataset.mode=m;msg("auth-message","")}
 $("show-login").onclick=()=>setMode("login");$("show-signup").onclick=()=>setMode("signup");
-async function showSession(user){currentUser=user||null;const ok=!!user;$("auth-panel").classList.toggle("hidden",ok);$("app-panel").classList.toggle("hidden",!ok);$("account-area").classList.toggle("hidden",!ok);if(ok){$("user-email").textContent=user.email||"Signed in";$("profile-email").textContent=user.email||"—";await loadAll();await loadProfile()}else{$("user-email").textContent="";$("profile-email").textContent="";medications=[]}}
+async function showSession(user){currentUser=user||null;const ok=!!user;$("auth-panel").classList.toggle("hidden",ok);$("app-panel").classList.toggle("hidden",!ok);$("account-area").classList.toggle("hidden",!ok);if(ok){$("user-email").textContent=user.email||"Signed in";$("profile-email").textContent=user.email||"—";await loadAll();await loadProfile();await loadPrivacySecurityDashboard()}else{$("user-email").textContent="";$("profile-email").textContent="";medications=[]}}
 if(!configured){$("setup-warning").classList.remove("hidden");$("auth-submit").disabled=true;msg("auth-message","Add your Supabase URL and publishable key in config.js.",true)}
 else{supabase=createClient(cfg.supabaseUrl,cfg.supabasePublishableKey);const {data:{session}}=await supabase.auth.getSession();await showSession(session?.user);supabase.auth.onAuthStateChange((_e,s)=>queueMicrotask(()=>showSession(s?.user||null)))}
 $("auth-form").addEventListener("submit",async e=>{e.preventDefault();if(!supabase)return;const email=$("auth-email").value.trim(),password=$("auth-password").value,mode=e.currentTarget.dataset.mode||"login";$("auth-submit").disabled=true;try{const r=mode==="login"?await supabase.auth.signInWithPassword({email,password}):await supabase.auth.signUp({email,password,options:{emailRedirectTo:location.origin}});if(r.error)throw r.error;if(mode==="signup"&&!r.data.session)msg("auth-message","Account created. Check your email, then sign in.");else await showSession(r.data.user)}catch(err){msg("auth-message",err.message,true)}finally{$("auth-submit").disabled=false}});
@@ -269,6 +269,56 @@ async function loadProfile(){
   $("profile-timezone").value=data?.timezone||"UTC";
   msg("profile-message",data?"Preferences loaded.":"Set your preferences, then save them.");
 }
+
+async function loadPrivacySecurityDashboard(){
+ if(!supabase||!currentUser)return;
+ const status=$("privacy-dashboard-status");
+ status.textContent="Checking account details and saved-data counts…";
+ const user=currentUser;
+ const verified=!!(user.email_confirmed_at||user.confirmed_at);
+ $("privacy-email-status").textContent=verified?"Verified":"Not verified";
+ $("privacy-email-detail").textContent=user.email||"No email address returned";
+ const providers=[...new Set([...(user.app_metadata?.providers||[]),...(user.identities||[]).map(x=>x.provider).filter(Boolean)])];
+ $("privacy-provider-status").textContent=providers.length?providers.join(", "):"Not reported";
+ $("privacy-provider-detail").textContent="Authentication methods reported by Supabase";
+ $("privacy-last-signin").textContent=user.last_sign_in_at?new Date(user.last_sign_in_at).toLocaleString():"Not reported";
+ $("privacy-mfa-status").textContent="Checking…";
+ $("privacy-mfa-detail").textContent="";
+ try{
+  if(typeof supabase.auth.mfa?.listFactors!=="function")throw new Error("MFA status is not available in this client.");
+  const {data,error}=await supabase.auth.mfa.listFactors();
+  if(error)throw error;
+  const factors=data?.all||[...(data?.totp||[]),...(data?.phone||[])];
+  const verifiedFactors=factors.filter(f=>f.status==="verified");
+  $("privacy-mfa-status").textContent=verifiedFactors.length?"Enabled":"No verified factors";
+  $("privacy-mfa-detail").textContent=factors.length?`${verifiedFactors.length} verified of ${factors.length} enrolled factor(s)`:"No enrolled factors reported";
+ }catch(error){
+  $("privacy-mfa-status").textContent="Unavailable";
+  $("privacy-mfa-detail").textContent=error?.message||"Could not read MFA status";
+ }
+ const checks=[
+  ["medications","privacy-count-medications"],
+  ["medication_logs","privacy-count-logs"],
+  ["medication_reminders","privacy-count-reminders"],
+  ["medication_notes","privacy-count-notes"],
+  ["medication_note_attachments","privacy-count-attachments"]
+ ];
+ const results=await Promise.all(checks.map(async([table])=>{
+  const {count,error}=await supabase.from(table).select("user_id",{count:"exact",head:true}).eq("user_id",user.id);
+  return {table,count,error};
+ }));
+ let failed=[];
+ for(let i=0;i<checks.length;i++){
+  const [table,id]=checks[i],r=results[i];
+  $(id).textContent=r.error?"—":String(r.count??0);
+  if(r.error)failed.push(table);
+ }
+ status.textContent=failed.length
+  ?`Some data counts could not be read (${failed.join(", ")}). Check the matching migrations and Row Level Security policies.`
+  :"Account checks refreshed. Counts reflect rows visible to this signed-in account.";
+}
+$("refresh-privacy-dashboard").addEventListener("click",loadPrivacySecurityDashboard);
+
 $("profile-form").addEventListener("submit",async e=>{
   e.preventDefault();if(!currentUser)return;
   const display_name=$("profile-name").value.trim(),timezone=$("profile-timezone").value;

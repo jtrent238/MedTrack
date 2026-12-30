@@ -299,3 +299,14 @@ button, a {
 .note-attachment-row > div:first-child { min-width:0; display:grid; gap:.2rem; overflow-wrap:anywhere; }
 .note-attachment-row .muted { font-size:.82rem; }
 @media(max-width:640px) { .note-attachment-row { align-items:flex-start; flex-direction:column; } }
+
+
+/* Milestone 26: privacy and security dashboard */
+.privacy-security-dashboard{margin:1.5rem 0;padding:1.25rem;border:1px solid var(--border,#d8dee8);border-radius:14px;background:var(--surface,#fff)}
+.security-check-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.8rem;margin:1rem 0}
+.security-check{display:flex;flex-direction:column;gap:.35rem;padding:1rem;border:1px solid var(--border,#d8dee8);border-radius:10px;min-width:0}
+.security-check strong{overflow-wrap:anywhere}
+.security-data-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:.7rem;margin:1rem 0}
+.security-data-grid>div{display:flex;flex-direction:column;gap:.25rem;padding:.85rem;border-radius:10px;background:var(--soft,#f3f6fa)}
+.security-data-grid strong{font-size:1.45rem;font-variant-numeric:tabular-nums}
+.security-data-grid span{font-size:.85rem;color:var(--muted,#64748b)}

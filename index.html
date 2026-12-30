@@ -47,6 +47,29 @@
       <button id="password-update" class="button secondary form-action" type="button">Update password</button>
     </form>
     <p id="profile-message" class="message" aria-live="polite"></p>
+    <section id="privacy-security-dashboard" class="privacy-security-dashboard" aria-labelledby="privacy-security-heading">
+      <div class="section-heading">
+        <div><h3 id="privacy-security-heading">Privacy &amp; security dashboard</h3><p class="muted">Review account security signals and the MedTrack records associated with your account.</p></div>
+        <button id="refresh-privacy-dashboard" class="button secondary" type="button">Refresh checks</button>
+      </div>
+      <p id="privacy-dashboard-status" class="message" role="status" aria-live="polite">Loading account checks…</p>
+      <div class="security-check-grid">
+        <article class="security-check"><span class="stat-label">Email verification</span><strong id="privacy-email-status">Checking…</strong><span id="privacy-email-detail" class="stat-note"></span></article>
+        <article class="security-check"><span class="stat-label">Sign-in providers</span><strong id="privacy-provider-status">Checking…</strong><span id="privacy-provider-detail" class="stat-note"></span></article>
+        <article class="security-check"><span class="stat-label">Multi-factor authentication</span><strong id="privacy-mfa-status">Checking…</strong><span id="privacy-mfa-detail" class="stat-note"></span></article>
+        <article class="security-check"><span class="stat-label">Last sign-in</span><strong id="privacy-last-signin">Checking…</strong><span class="stat-note">Reported by Supabase Auth</span></article>
+      </div>
+      <h4>Your saved data</h4>
+      <div class="security-data-grid">
+        <div><strong id="privacy-count-medications">—</strong><span>Medications</span></div>
+        <div><strong id="privacy-count-logs">—</strong><span>Check-offs</span></div>
+        <div><strong id="privacy-count-reminders">—</strong><span>Reminders</span></div>
+        <div><strong id="privacy-count-notes">—</strong><span>Notes</span></div>
+        <div><strong id="privacy-count-attachments">—</strong><span>Attachment records</span></div>
+      </div>
+      <p class="muted">These are account-level checks, not a security audit. This page cannot inspect active browser sessions, guarantee database policies, or verify your deployment configuration. MFA status is reported only when Supabase Auth makes it available.</p>
+    </section>
+
     <section class="danger-zone" aria-labelledby="delete-account-heading">
       <h3 id="delete-account-heading">Delete your account</h3>
       <p>Deleting your account permanently removes your MedTrack account and the app records associated with it. Download your data first if you want to keep a copy.</p>
