@@ -310,3 +310,10 @@ button, a {
 .security-data-grid>div{display:flex;flex-direction:column;gap:.25rem;padding:.85rem;border-radius:10px;background:var(--soft,#f3f6fa)}
 .security-data-grid strong{font-size:1.45rem;font-variant-numeric:tabular-nums}
 .security-data-grid span{font-size:.85rem;color:var(--muted,#64748b)}
+
+
+/* Milestone 27: history retention controls */
+.history-retention-tools{margin:1.25rem 0;padding:1.1rem;border:1px solid var(--border,#d8dee8);border-radius:12px}
+.history-retention-tools label{display:block;margin:.7rem 0 .35rem;font-weight:600}
+.history-retention-tools input[type="date"],.history-retention-tools input[type="text"]{display:block;width:100%;max-width:360px;padding:.7rem;border:1px solid var(--border,#cbd5e1);border-radius:8px;font:inherit}
+.history-retention-tools .button,.history-retention-tools .danger-button{margin-top:.7rem}

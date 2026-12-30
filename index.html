@@ -83,6 +83,19 @@
       <p id="delete-account-message" class="muted" role="status" aria-live="polite"></p>
     </section>
 
+    <section class="history-retention-tools" aria-labelledby="history-retention-heading">
+      <h3 id="history-retention-heading">History retention</h3>
+      <p class="muted">Remove older medication check-off history without deleting your medication list, notes, reminders, or attachments. This cannot be undone.</p>
+      <label for="history-retention-cutoff">Delete check-offs dated before</label>
+      <input id="history-retention-cutoff" type="date">
+      <button id="preview-history-cleanup" class="button secondary" type="button">Preview records to delete</button>
+      <p id="history-retention-preview" class="message" role="status" aria-live="polite">Choose a cutoff date and preview the matching records first.</p>
+      <label for="history-retention-confirm">Type DELETE HISTORY to confirm</label>
+      <input id="history-retention-confirm" type="text" autocomplete="off" spellcheck="false" maxlength="20">
+      <button id="delete-old-history" class="danger-button" type="button" disabled>Delete older check-off history</button>
+      <p class="muted">Only rows in <code>medication_logs</code> belonging to your signed-in account are affected. Medication change timeline records and other data are not changed.</p>
+    </section>
+
     <div class="data-tools">
       <h3>Your data</h3>
       <p class="muted">Download a ZIP containing your medication records, check-offs, reminders, notes, and private note attachments. Exports are limited to 200 attachments and 50 MB of attachment data.</p>

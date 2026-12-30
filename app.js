@@ -319,6 +319,73 @@ async function loadPrivacySecurityDashboard(){
 }
 $("refresh-privacy-dashboard").addEventListener("click",loadPrivacySecurityDashboard);
 
+
+/* Milestone 27: user-controlled retention for medication check-off history. */
+let historyCleanupPreview=null;
+function resetHistoryCleanupPreview(message="Choose a cutoff date and preview the matching records first."){
+ historyCleanupPreview=null;
+ $("delete-old-history").disabled=true;
+ $("history-retention-preview").textContent=message;
+}
+async function previewOldHistory(){
+ const cutoff=$("history-retention-cutoff").value;
+ resetHistoryCleanupPreview("Checking matching check-offs…");
+ if(!currentUser||!supabase){resetHistoryCleanupPreview("Sign in to review your history.");return}
+ if(!cutoff||!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)){resetHistoryCleanupPreview("Choose a valid cutoff date.");return}
+ if(cutoff>=localDate()){resetHistoryCleanupPreview("Choose a date before today. This tool only targets older history.");return}
+ try{
+  const {count,error}=await supabase.from("medication_logs")
+   .select("taken_on",{count:"exact",head:true})
+   .eq("user_id",currentUser.id).lt("taken_on",cutoff);
+  if(error)throw error;
+  historyCleanupPreview={cutoff,count:count??0,userId:currentUser.id};
+  $("history-retention-preview").textContent=`${count??0} check-off record(s) dated before ${cutoff} will be deleted. Your medications, notes, reminders, and attachments will remain.`;
+  $("delete-old-history").disabled=(count??0)===0||$("history-retention-confirm").value!=="DELETE HISTORY";
+ }catch(error){
+  resetHistoryCleanupPreview(`Could not preview records: ${error?.message||"Unknown error"}`);
+ }
+}
+async function deleteOldHistory(){
+ const preview=historyCleanupPreview;
+ if(!preview||!currentUser||preview.userId!==currentUser.id)return;
+ if($("history-retention-confirm").value!=="DELETE HISTORY"){
+  $("history-retention-preview").textContent="Type DELETE HISTORY exactly to confirm.";
+  $("delete-old-history").disabled=true;return;
+ }
+ const button=$("delete-old-history");
+ button.disabled=true;
+ $("history-retention-preview").textContent="Deleting the matching check-off records…";
+ try{
+  const {count,error}=await supabase.from("medication_logs")
+   .delete({count:"exact"})
+   .eq("user_id",currentUser.id).lt("taken_on",preview.cutoff);
+  if(error)throw error;
+  $("history-retention-confirm").value="";
+  historyCleanupPreview=null;
+  $("history-retention-preview").textContent=`Deleted ${count??0} older check-off record(s). Your medication list and other account data were not changed.`;
+  await loadHistoryAndStats();
+  await loadPrivacySecurityDashboard();
+  // Refresh the dashboard's exact count and invalidate any report based on removed rows.
+  if($("history-report-results"))$("history-report-results").innerHTML="";
+  if($("history-report-status"))$("history-report-status").textContent="History changed. Run the report again to refresh it.";
+  if($("export-history-csv"))$("export-history-csv").disabled=true;
+  button.disabled=true;
+ }catch(error){
+  $("history-retention-preview").textContent=`History cleanup failed: ${error?.message||"Unknown error"}. No success is assumed; preview again before retrying.`;
+  historyCleanupPreview=null;
+  button.disabled=true;
+ }
+}
+$("preview-history-cleanup").addEventListener("click",previewOldHistory);
+$("delete-old-history").addEventListener("click",deleteOldHistory);
+$("history-retention-cutoff").addEventListener("change",()=>{
+ $("history-retention-confirm").value="";
+ resetHistoryCleanupPreview("Cutoff changed. Preview the matching records again.");
+});
+$("history-retention-confirm").addEventListener("input",()=>{
+ $("delete-old-history").disabled=!(historyCleanupPreview&&historyCleanupPreview.count>0&&historyCleanupPreview.userId===currentUser?.id&&$("history-retention-confirm").value==="DELETE HISTORY");
+});
+
 $("profile-form").addEventListener("submit",async e=>{
   e.preventDefault();if(!currentUser)return;
   const display_name=$("profile-name").value.trim(),timezone=$("profile-timezone").value;
