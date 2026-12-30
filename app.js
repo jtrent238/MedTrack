@@ -318,63 +318,82 @@ $("med-edit-form").addEventListener("submit",async e=>{
 });
 
 
-/* Milestone 12: user-controlled JSON data export. */
-$("export-data").addEventListener("click", async () => {
-  if (!supabase || !currentUser) {
-    msg("export-message", "Sign in before exporting your data.", true);
-    return;
-  }
-  const button = $("export-data");
-  button.disabled = true;
-  msg("export-message", "Preparing your export…");
+/* Milestone 24: export the user's records and private note attachments as one ZIP. */
+function zipCrc32(bytes){
+ let crc=0xffffffff;
+ for(const byte of bytes){crc^=byte;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+ return (crc^0xffffffff)>>>0;
+}
+function makeStoredZip(entries){
+ const encoder=new TextEncoder(),localParts=[],centralParts=[];let offset=0;
+ const now=new Date(),year=Math.max(1980,now.getFullYear()),dosTime=(now.getHours()<<11)|(now.getMinutes()<<5)|(Math.floor(now.getSeconds()/2)),dosDate=((year-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+ for(const entry of entries){
+  const name=encoder.encode(entry.name),data=entry.data instanceof Uint8Array?entry.data:new Uint8Array(entry.data),crc=zipCrc32(data);
+  const local=new Uint8Array(30+name.length),lv=new DataView(local.buffer);
+  lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(8,0,true);lv.setUint16(10,dosTime,true);lv.setUint16(12,dosDate,true);lv.setUint32(14,crc,true);lv.setUint32(18,data.length,true);lv.setUint32(22,data.length,true);lv.setUint16(26,name.length,true);lv.setUint16(28,0,true);local.set(name,30);
+  localParts.push(local,data);
+  const central=new Uint8Array(46+name.length),cv=new DataView(central.buffer);
+  cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(10,0,true);cv.setUint16(12,dosTime,true);cv.setUint16(14,dosDate,true);cv.setUint32(16,crc,true);cv.setUint32(20,data.length,true);cv.setUint32(24,data.length,true);cv.setUint16(28,name.length,true);cv.setUint16(30,0,true);cv.setUint16(32,0,true);cv.setUint16(34,0,true);cv.setUint16(36,0,true);cv.setUint32(38,0,true);cv.setUint32(42,offset,true);central.set(name,46);centralParts.push(central);
+  offset+=local.length+data.length;
+ }
+ const centralSize=centralParts.reduce((n,x)=>n+x.length,0),end=new Uint8Array(22),ev=new DataView(end.buffer);
+ ev.setUint32(0,0x06054b50,true);ev.setUint16(4,0,true);ev.setUint16(6,0,true);ev.setUint16(8,entries.length,true);ev.setUint16(10,entries.length,true);ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);ev.setUint16(20,0,true);
+ return new Blob([...localParts,...centralParts,end],{type:'application/zip'});
+}
+async function fetchAllRows(table,columns){
+ const rows=[],pageSize=1000;
+ for(let from=0; ; from+=pageSize){
+  const {data,error}=await supabase.from(table).select(columns).eq('user_id',currentUser.id).range(from,from+pageSize-1);
+  if(error)throw error;rows.push(...(data||[]));if(!data||data.length<pageSize)break;
+ }
+ return rows;
+}
+function exportSafePath(value){return String(value||'item').normalize('NFKC').replace(/[^a-zA-Z0-9._-]+/g,'_').replace(/^\.+/,'').slice(0,80)||'item'}
+$('export-data').addEventListener('click', async () => {
+  if (!supabase || !currentUser) { msg('export-message','Sign in before exporting your data.',true); return; }
+  const button=$('export-data');button.disabled=true;msg('export-message','Collecting account records and private attachments…');
   try {
-    // Explicit user_id filters provide defense in depth; database RLS remains essential.
-    const [meds, logs, reminders, profile] = await Promise.all([
-      supabase.from("medications")
-        .select("id,name,dose,schedule,usual_time,quantity_remaining,refill_threshold,refill_by,created_at")
-        .eq("user_id", currentUser.id),
-      supabase.from("medication_logs")
-        .select("id,medication_id,taken_on")
-        .eq("user_id", currentUser.id),
-      supabase.from("medication_reminders")
-        .select("id,medication_id,reminder_time,timezone,enabled")
-        .eq("user_id", currentUser.id),
-      supabase.from("profiles")
-        .select("id,display_name,timezone,updated_at")
-        .eq("id", currentUser.id)
-        .maybeSingle()
+    const [meds,logs,reminders,notes,attachments,profile]=await Promise.all([
+      fetchAllRows('medications','id,name,dose,schedule,usual_time,quantity_remaining,refill_threshold,refill_by,created_at'),
+      fetchAllRows('medication_logs','id,medication_id,taken_on,medication_name_snapshot,dose_snapshot,schedule_snapshot'),
+      fetchAllRows('medication_reminders','id,medication_id,reminder_time,timezone,enabled'),
+      fetchAllRows('medication_notes','id,medication_id,notes,category,is_pinned,updated_at'),
+      fetchAllRows('medication_note_attachments','id,medication_id,file_name,mime_type,file_size,created_at,storage_path'),
+      supabase.from('profiles').select('id,display_name,timezone,updated_at').eq('id',currentUser.id).maybeSingle()
     ]);
-    for (const result of [meds, logs, reminders, profile]) {
-      if (result.error) throw result.error;
+    if(profile.error)throw profile.error;
+    if(attachments.length>200)throw new Error('This export contains more than 200 attachments. Export fewer attachments first or contact support.');
+    const totalBytes=attachments.reduce((n,x)=>n+Number(x.file_size||0),0);
+    if(totalBytes>50*1024*1024)throw new Error('Attachments exceed the 50 MB export limit. Remove or export some attachments separately, then try again.');
+    const medicationById=new Map(meds.map(m=>[m.id,m]));
+    const entries=[],attachmentManifest=[];let downloadedBytes=0;
+    for(let i=0;i<attachments.length;i++){
+      const item=attachments[i];msg('export-message',`Downloading private attachment ${i+1} of ${attachments.length}…`);
+      const {data,error}=await supabase.storage.from(NOTE_ATTACHMENT_BUCKET).download(item.storage_path);
+      if(error)throw new Error(`Could not download ${item.file_name}: ${error.message}`);
+      const bytes=new Uint8Array(await data.arrayBuffer());downloadedBytes+=bytes.length;
+      if(downloadedBytes>50*1024*1024)throw new Error('Downloaded attachments exceed the 50 MB export limit.');
+      const medication=medicationById.get(item.medication_id),folder=exportSafePath(medication?.name||item.medication_id);
+      const archivePath=`attachments/${folder}/${item.id}_${exportSafePath(item.file_name)}`;
+      entries.push({name:archivePath,data:bytes});
+      attachmentManifest.push({id:item.id,medicationId:item.medication_id,fileName:item.file_name,mimeType:item.mime_type,fileSize:bytes.length,createdAt:item.created_at,archivePath});
     }
-    const payload = {
-      product: "MedTrack",
-      exportVersion: 1,
-      exportedAt: new Date().toISOString(),
-      account: { email: currentUser.email || null, userId: currentUser.id },
-      profile: profile.data || null,
-      medications: meds.data || [],
-      medicationCheckoffs: logs.data || [],
-      reminderSchedules: reminders.data || [],
-      note: "Check-offs are user-reported records and do not verify that a dose was taken. This export is not medical advice."
+    const manifest={
+      product:'MedTrack',exportVersion:2,exportedAt:new Date().toISOString(),
+      account:{email:currentUser.email||null,userId:currentUser.id},profile:profile.data||null,
+      medications:meds,medicationCheckoffs:logs,reminderSchedules:reminders,medicationNotes:notes,
+      noteAttachments:attachmentManifest,
+      note:'Check-offs are user-reported records and do not verify that a dose was taken. This export is not medical advice. Attachments are included as files under the attachments/ folder.'
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `medtrack-export-${localDate()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    msg("export-message", "Export prepared. Store the downloaded file somewhere private and secure.");
-  } catch (error) {
-    msg("export-message", `Export failed: ${error.message || "Unable to retrieve account data."}`, true);
-  } finally {
-    button.disabled = false;
-  }
+    entries.unshift({name:'manifest.json',data:new TextEncoder().encode(JSON.stringify(manifest,null,2))});
+    const blob=makeStoredZip(entries),url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=`medtrack-export-${localDate()}.zip`;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    msg('export-message',`Export ready: ${meds.length} medications, ${notes.length} notes, ${logs.length} check-offs, and ${attachments.length} attachments. Store the ZIP somewhere private and secure.`);
+  } catch(error) {
+    msg('export-message',`Export failed: ${error.message||'Unable to retrieve account data.'}`,true);
+  } finally { button.disabled=false; }
 });
-
 
 // Account deletion: reauthenticate the signed-in email/password user before invoking
 // the server-side function. Never put the service-role key in browser code.
